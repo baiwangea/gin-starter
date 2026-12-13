@@ -14,7 +14,13 @@ go run ./cmd/server
 
 浏览器打开 http://127.0.0.1:8080 。第一次启动会在空数据库里放几笔示例数据，可以直接点修改、删除、筛选。
 
-换端口、换数据库位置，或不要示例数据：
+端口、数据库位置和示例数据写在项目根目录的 `.env` 里。仓库里只提交 `.env.example`，本地文件用它复制一份：
+
+```bash
+cp .env.example .env
+```
+
+改完 `.env` 要重新 `go run`。临时覆盖可以写在命令前面，它的优先级更高：
 
 ```bash
 PORT=8081 DB_PATH=data/my.db SEED=0 go run ./cmd/server
@@ -202,12 +208,14 @@ curl -s http://127.0.0.1:8080/api/transactions \
 
 ## 环境变量
 
-| 变量 | 默认 | 含义 |
-| --- | --- | --- |
-| `PORT` | `8080` | 监听端口 |
-| `DB_PATH` | `data/ledger.db` | SQLite 文件 |
-| `SEED` | `1` | 设成 `0` 则不写入示例数据 |
-| `GIN_MODE` | `debug` | 设成 `release` 关掉启动时的路由表 |
+启动时先读根目录的 `.env`，再读 `internal/config/config.go` 里的默认值。`.env` 不提交。`.env.example` 是给仓库用的模板，内容和下面这张表一致。`.env` 没写、文件也不存在时，用表里的默认值。终端里已经导出的同名变量盖过 `.env`。
+
+| 变量 | `.env` 里的值 | 文件和终端都没写时 | 含义 |
+| --- | --- | --- | --- |
+| `PORT` | `8080` | `8080` | 监听端口 |
+| `DB_PATH` | `data/ledger.db` | `data/ledger.db` | SQLite 文件 |
+| `SEED` | `1` | `1` | 设成 `0` 则不写入示例数据 |
+| `GIN_MODE` | `debug` | `debug` | 设成 `release` 关掉启动时的路由表 |
 
 ## 可以自己改的练习
 

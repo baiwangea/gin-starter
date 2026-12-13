@@ -42,8 +42,14 @@ func main() {
 }
 
 func run() error {
+	// 先读项目根目录的 .env，再读下面的环境变量。
+	// 必须在判断 GIN_MODE 之前调用，否则 .env 里的 GIN_MODE 来不及生效。
+	if err := config.LoadDotEnv(); err != nil {
+		return err
+	}
+
 	// Gin 默认是 debug：启动时把全部路由打到终端，学习时很好用。
-	// 想关掉这张表：GIN_MODE=release go run ./cmd/server
+	// 想关掉这张表：把 .env 里的 GIN_MODE 改成 release，或启动时写 GIN_MODE=release。
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
