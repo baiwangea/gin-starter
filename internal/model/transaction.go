@@ -16,7 +16,7 @@ const (
 // ExpenseCategories 是支出分类。用切片是为了顺序稳定：
 // map 的遍历顺序是随机的，下拉框会每次刷新都不一样。
 var ExpenseCategories = []string{
-	"餐饮", "交通", "购物", "住房", "娱乐", "医疗", "教育", "其他支出",
+	"餐饮", "交通", "购物", "住房", "娱乐", "医疗", "教育", "其他支出", "通讯",
 }
 
 // IncomeCategories 是收入分类。
@@ -84,36 +84,36 @@ func View(t Transaction) TransactionView {
 	}
 }
 
-// Normalize 检查并整理一笔记账。通过之后才能交给数据库。
-// 校验集中在这里，HTTP 层只负责取 JSON、调用这里、翻译错误码。
-func Normalize(in TransactionInput) (Transaction, error) {
-	typ, err := normalizeType(in.Type)
-	if err != nil {
-		return Transaction{}, err
+// Normalize 检查并整理一笔记账。
+// 第二个返回值是给用户看的中文。空字符串表示通过，这时才能写入数据库。
+func Normalize(in TransactionInput) (Transaction, string) {
+	typ, msg := normalizeType(in.Type)
+	if msg != "" {
+		return Transaction{}, msg
 	}
 
-	cents, err := YuanToCents(in.AmountYuan)
-	if err != nil {
-		return Transaction{}, err
+	cents, msg := YuanToCents(in.AmountYuan)
+	if msg != "" {
+		return Transaction{}, msg
 	}
 
 	category := strings.TrimSpace(in.Category)
 	if category == "" {
-		return Transaction{}, Invalid("请选择分类")
+		return Transaction{}, "请选择分类"
 	}
 	if !categoryAllowed(typ, category) {
-		return Transaction{}, Invalid("分类和收支类型对不上")
+		return Transaction{}, "分类和收支类型对不上"
 	}
 
 	note := strings.TrimSpace(in.Note)
-	// 用符文数而不是字节数。中文一个字占 3 个字节，按字节限制会让「备注」短得莫名其妙。
+	// 用字数而不是字节数。中文一个字占 3 个字节，按字节限制会让备注短得莫名其妙。
 	if utf8.RuneCountInString(note) > 200 {
-		return Transaction{}, Invalid("备注最多 200 个字")
+		return Transaction{}, "备注最多 200 个字"
 	}
 
 	occurredOn := strings.TrimSpace(in.OccurredOn)
-	if err := validateDate(occurredOn); err != nil {
-		return Transaction{}, err
+	if msg := validateDate(occurredOn); msg != "" {
+		return Transaction{}, msg
 	}
 
 	return Transaction{
@@ -122,19 +122,19 @@ func Normalize(in TransactionInput) (Transaction, error) {
 		Category:    category,
 		Note:        note,
 		OccurredOn:  occurredOn,
-	}, nil
+	}, ""
 }
 
-func normalizeType(raw string) (string, error) {
+func normalizeType(raw string) (string, string) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "":
-		return "", Invalid("请选择收入或支出")
+		return "", "请选择收入或支出"
 	case TypeExpense, "支出":
-		return TypeExpense, nil
+		return TypeExpense, ""
 	case TypeIncome, "收入":
-		return TypeIncome, nil
+		return TypeIncome, ""
 	default:
-		return "", Invalid("类型只能是支出或收入")
+		return "", "类型只能是支出或收入"
 	}
 }
 
@@ -155,14 +155,14 @@ func knownCategory(category string) bool {
 	return categoryAllowed(TypeExpense, category) || categoryAllowed(TypeIncome, category)
 }
 
-func validateDate(s string) error {
+func validateDate(s string) string {
 	if s == "" {
-		return Invalid("请选择日期")
+		return "请选择日期"
 	}
 	// time.Parse 遇到 2026-02-31 会悄悄进位成 3 月，所以要再格式化回去比对。
 	parsed, err := time.Parse("2006-01-02", s)
 	if err != nil || parsed.Format("2006-01-02") != s {
-		return Invalid("日期需要是 YYYY-MM-DD，例如 2026-12-13")
+		return "日期需要是 YYYY-MM-DD，例如 2026-12-13"
 	}
-	return nil
+	return ""
 }

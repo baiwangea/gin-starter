@@ -28,21 +28,104 @@ PORT=8081 DB_PATH=data/my.db SEED=0 go run ./cmd/server
 go test ./...
 ```
 
-## 页面
-
-页面是单独的地址，不是在一个页面里把所有功能叠在一起。月份会写在 `?month=2026-12` 里，从概览点进明细时还是同一个月。
-
-| 地址 | 页面 |
-| --- | --- |
-| `/` | 概览：结余、分类、最近五笔 |
-| `/transactions` | 明细：筛选、翻页、删除 |
-| `/transactions/new` | 记一笔 |
-| `/transactions/12/edit` | 修改第 12 笔 |
-| `/summary` | 月报：支出和收入分开看 |
-
-样式在 `internal/web/static/app.css`，每个页面的脚本是同目录下的 `overview.js`、`transactions.js`、`entry.js`、`summary.js`。导航由 `templates/head.html` 共用。
-
 清空重来：停掉程序，删除 `data/ledger.db`，再启动。空库会重新写入示例数据。`SEED=0` 时不写。
+
+## 架构与流程
+
+这个项目是一个 Gin 进程。浏览器先拿到 HTML 页面，页面里的脚本再请求 `/api`，接口校验后读写本机的 SQLite 文件。
+
+```mermaid
+flowchart TD
+  browser[浏览器]
+  gin[Gin 路由]
+  pages[页面模板]
+  static[CSS 和 JS]
+  api[handler]
+  model[model 校验]
+  store[store SQL]
+  db[(data/ledger.db)]
+
+  browser -->|"打开 / 或 /transactions"| gin
+  gin --> pages
+  pages -->|"HTML"| browser
+  browser -->|"/static/..."| static
+  static --> browser
+  browser -->|"fetch /api/..."| gin
+  gin --> api
+  api --> model
+  api --> store
+  store --> db
+  api -->|"JSON"| browser
+```
+
+### 启动
+
+`cmd/server/main.go` 按这个顺序把进程拉起来：
+
+1. `config.Load()` 读环境变量。默认端口 `8080`，数据库文件 `data/ledger.db`。
+2. `store.Open()` 打开 SQLite，没有表就建表。
+3. 数据库是空的，并且 `SEED` 不是 `0` 时，写入几笔示例账。
+4. `server.New(db)` 把数据库交给路由。
+5. `ListenAndServe` 开始接请求。
+6. 按下 Ctrl+C 后，先等已经进来的请求结束，再关闭数据库。
+
+### 每个请求先经过中间件
+
+所有请求都会依次经过三层：
+
+1. `RequestID`：给这次请求一个编号，写进响应头 `X-Request-ID`。
+2. `AccessLog`：请求结束后记一行方法、路径、状态码和耗时。
+3. `Recovery`：处理函数如果 panic，接住它，返回 JSON 错误，进程继续运行。
+
+之后才按地址分发。
+
+### 页面和接口是两条路
+
+页面地址返回 HTML，接口地址返回 JSON。打开页面时，服务端只渲染模板，不查账。浏览器拿到 HTML 后，再请求 `/static/app.css`、`/static/app.js` 和当前页的脚本，例如 `overview.js`。脚本用 `fetch` 调 `/api`，把返回的数据填进页面。
+
+月份放在地址栏的 `?month=2026-12` 里，所以从概览点到明细时，还是同一个月。
+
+| 地址 | 返回 | 作用 |
+| --- | --- | --- |
+| `/` | HTML | 概览：结余、分类、最近五笔 |
+| `/transactions` | HTML | 明细：筛选、翻页、删除 |
+| `/transactions/new` | HTML | 记一笔 |
+| `/transactions/:id/edit` | HTML | 修改一笔，例如 `/transactions/12/edit` |
+| `/summary` | HTML | 月报：支出和收入分开看 |
+| `/static/...` | CSS / JS | 页面样式和脚本 |
+| `/api/...` | JSON | 真正读写账本 |
+| `/health` | JSON | 确认进程还活着 |
+
+样式在 `internal/web/static/app.css`，每个页面的脚本是同目录下的 `overview.js`、`transactions.js`、`entry.js`、`summary.js`。导航由 `templates/head.html` 共用。这些文件用 `go:embed` 打进程序，在别的目录执行 `go run` 也能打开页面。
+
+### 一次「记一笔」怎么走完
+
+以在 `/transactions/new` 点「记下」为例：
+
+1. `entry.js` 把表单收成 JSON，`POST /api/transactions`。金额字段是字符串，例如 `"12.50"`。
+2. `handler.Create` 读出 JSON。格式不对时直接返回 400。
+3. `model.Normalize` 做校验：类型、金额、分类、日期、备注。金额在这里从「元」换成整数「分」，`12.50` 变成 `1250`。
+4. 校验失败时，`Normalize` 返回一句中文。`Create` 看到这句话不是空的，就用 `c.JSON` 返回 400。页面把 `error` 显示出来。
+5. 校验通过后，`store.Create` 用带 `?` 的 SQL 写入 `transactions` 表。
+6. 成功时返回 201，形状是 `{"ok": true, "data": ...}`。
+7. 页面跳到 `/transactions?month=...`，明细页再请求列表接口，把新账显示出来。
+
+读列表、看月报、修改、删除走的是同一条链，只是 handler 和 SQL 不同。记录不存在时返回 404。数据库出错时，细节只写进服务器日志，页面看到的是「服务器内部错误」。
+
+数据只存在本机的 `data/ledger.db`。刷新页面不会丢，因为页面本身不存账，每次打开都重新向 `/api` 要。
+
+### 各层各自负责什么
+
+| 位置 | 负责 |
+| --- | --- |
+| `cmd/server` | 启动、关闭、把各部分接起来 |
+| `internal/config` | 环境变量 |
+| `internal/server` | 有哪些 URL，页面路由和 `/api` 路由 |
+| `internal/handler` | 读请求、决定状态码、调用校验和存储 |
+| `internal/model` | 金额、日期、分类是否合法 |
+| `internal/store` | SQL 和 SQLite 文件 |
+| `internal/web` | HTML 模板、CSS、页面脚本 |
+| `internal/middleware` | 请求编号、访问日志、接住 panic |
 
 ## 建议阅读顺序
 
@@ -64,11 +147,14 @@ internal/handler            HTTP 处理
 internal/model              校验和金额
 internal/store              SQLite
 internal/middleware         请求号、访问日志、接住 panic
-internal/response           统一的 JSON 外形
-internal/web               页面模板、样式和脚本（编译进二进制）
+internal/web                页面模板、样式和脚本（编译进二进制）
 ```
 
 ## HTTP 接口
+
+接口在 `internal/handler/handler.go` 里直接调用 `c.JSON`。成功和失败各有一个小函数 `jsonOK`、`jsonFail`，打开就能看到发出去的内容。
+
+校验函数（例如 `Normalize`）返回一句中文。空字符串表示通过，有字就原样放进 `error`。
 
 成功时：
 
@@ -76,7 +162,7 @@ internal/web               页面模板、样式和脚本（编译进二进制�
 {"ok": true, "data": {}}
 ```
 
-失败时：
+失败时状态码是 400、404 或 500：
 
 ```json
 {"ok": false, "error": "金额最多保留两位小数"}

@@ -15,25 +15,26 @@ const maxYuan int64 = 100_000_000 // 1 亿元，挡住明显手滑
 
 // YuanToCents 把用户输入的金额字符串换成「分」。
 // 接受 "12"、"12.5"、"12.50"、".5"，不接受千分位逗号和超过两位的小数。
-func YuanToCents(raw string) (int64, error) {
+// 第二个返回值是给用户看的中文。空字符串表示通过。
+func YuanToCents(raw string) (int64, string) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return 0, Invalid("请填写金额")
+		return 0, "请填写金额"
 	}
 	if strings.HasPrefix(s, "-") {
-		return 0, Invalid("金额必须大于 0")
+		return 0, "金额必须大于 0"
 	}
 	if strings.ContainsAny(s, ",，") {
-		return 0, Invalid("金额不要加千分位逗号，例如 1234.50")
+		return 0, "金额不要加千分位逗号，例如 1234.50"
 	}
 	if strings.Contains(s, "¥") || strings.Contains(s, "￥") {
-		return 0, Invalid("金额不用写货币符号，例如 12.50")
+		return 0, "金额不用写货币符号，例如 12.50"
 	}
 	s = strings.TrimPrefix(s, "+")
 
 	parts := strings.Split(s, ".")
 	if len(parts) > 2 {
-		return 0, Invalid("金额格式不正确，例如 12.50")
+		return 0, "金额格式不正确，例如 12.50"
 	}
 
 	yuanPart := parts[0]
@@ -42,7 +43,7 @@ func YuanToCents(raw string) (int64, error) {
 		yuanPart = "0"
 	}
 	if !isDigits(yuanPart) {
-		return 0, Invalid("金额格式不正确，请用半角数字，例如 12.50")
+		return 0, "金额格式不正确，请用半角数字，例如 12.50"
 	}
 
 	fracText := ""
@@ -50,10 +51,10 @@ func YuanToCents(raw string) (int64, error) {
 		fracText = parts[1]
 		// 小数点后面只允许两位。这里都是 ASCII 数字，用字节长度即可。
 		if len(fracText) > 2 {
-			return 0, Invalid("金额最多保留两位小数")
+			return 0, "金额最多保留两位小数"
 		}
 		if fracText != "" && !isDigits(fracText) {
-			return 0, Invalid("金额格式不正确，请用半角数字，例如 12.50")
+			return 0, "金额格式不正确，请用半角数字，例如 12.50"
 		}
 	}
 	for len(fracText) < 2 {
@@ -62,22 +63,22 @@ func YuanToCents(raw string) (int64, error) {
 
 	yuan, err := strconv.ParseInt(yuanPart, 10, 64)
 	if err != nil {
-		return 0, Invalid("金额过大")
+		return 0, "金额过大"
 	}
 	frac, err := strconv.ParseInt(fracText, 10, 64)
 	if err != nil {
-		return 0, Invalid("金额格式不正确，例如 12.50")
+		return 0, "金额格式不正确，例如 12.50"
 	}
 
 	// 先判断上限再做乘法，避免 yuan*100 溢出。
 	if yuan > maxYuan || (yuan == maxYuan && frac > 0) {
-		return 0, Invalid("金额不能超过 1 亿元")
+		return 0, "金额不能超过 1 亿元"
 	}
 	cents := yuan*100 + frac
 	if cents <= 0 {
-		return 0, Invalid("金额必须大于 0")
+		return 0, "金额必须大于 0"
 	}
-	return cents, nil
+	return cents, ""
 }
 
 // FormatYuan 把「分」格式化成给人看的元，始终保留两位小数。

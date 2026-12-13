@@ -12,7 +12,7 @@ import (
 
 	"pocket-ledger/internal/handler"
 	"pocket-ledger/internal/middleware"
-	"pocket-ledger/internal/response"
+	"pocket-ledger/internal/store"
 	"pocket-ledger/internal/web"
 
 	"github.com/gin-gonic/gin"
@@ -22,7 +22,7 @@ import (
 //
 // 中间件的注册顺序就是包裹顺序：先注册的包在最外面。
 // 访问日志放在 Recovery 外面，这样 panic 被接住之后，日志仍能记下 500。
-func New(st handler.Store) *gin.Engine {
+func New(db *store.SQLite) *gin.Engine {
 	r := gin.New()
 
 	// 这个小工具由浏览器直接访问，前面没有 Nginx。
@@ -43,7 +43,7 @@ func New(st handler.Store) *gin.Engine {
 	r.GET("/health", handler.Health)
 	registerPages(r)
 
-	h := handler.New(st)
+	h := handler.New(db)
 	api := r.Group("/api")
 	{
 		api.GET("/categories", h.Categories)
@@ -57,7 +57,7 @@ func New(st handler.Store) *gin.Engine {
 
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
-			response.Error(c, http.StatusNotFound, "接口不存在")
+			c.JSON(http.StatusNotFound, gin.H{"ok": false, "error": "接口不存在"})
 			return
 		}
 		writePage(c, http.StatusNotFound, "notfound", web.Page{Name: "notfound", Title: "找不到页面"})

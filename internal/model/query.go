@@ -30,92 +30,94 @@ type Month struct {
 
 // ParseListFilter 从 URL 查询参数里读出列表条件。
 // 现在的时间不用传进来：列表没有「默认本月」这种规则，调用方想限月份就传 from/to。
-func ParseListFilter(q url.Values) (ListFilter, error) {
+func ParseListFilter(q url.Values) (ListFilter, string) {
 	var f ListFilter
 
-	typ, err := optionalType(q.Get("type"))
-	if err != nil {
-		return ListFilter{}, err
+	typ, msg := optionalType(q.Get("type"))
+	if msg != "" {
+		return ListFilter{}, msg
 	}
 	f.Type = typ
 
 	f.Category = strings.TrimSpace(q.Get("category"))
 	if f.Category != "" && !knownCategory(f.Category) {
-		return ListFilter{}, Invalid("不认识的分类")
+		return ListFilter{}, "不认识的分类"
 	}
 	if f.Type != "" && f.Category != "" && !categoryAllowed(f.Type, f.Category) {
-		return ListFilter{}, Invalid("分类和收支类型对不上")
+		return ListFilter{}, "分类和收支类型对不上"
 	}
 
 	f.From = strings.TrimSpace(q.Get("from"))
 	if f.From != "" {
-		if err := validateDate(f.From); err != nil {
-			return ListFilter{}, err
+		if msg := validateDate(f.From); msg != "" {
+			return ListFilter{}, msg
 		}
 	}
 	f.To = strings.TrimSpace(q.Get("to"))
 	if f.To != "" {
-		if err := validateDate(f.To); err != nil {
-			return ListFilter{}, err
+		if msg := validateDate(f.To); msg != "" {
+			return ListFilter{}, msg
 		}
 	}
 	// YYYY-MM-DD 可以直接按字符串比大小。
 	if f.From != "" && f.To != "" && f.From > f.To {
-		return ListFilter{}, Invalid("开始日期不能晚于结束日期")
+		return ListFilter{}, "开始日期不能晚于结束日期"
 	}
 
 	f.Keyword = strings.TrimSpace(q.Get("q"))
 	if utf8.RuneCountInString(f.Keyword) > 50 {
-		return ListFilter{}, Invalid("搜索关键字最多 50 个字")
+		return ListFilter{}, "搜索关键字最多 50 个字"
 	}
 
-	f.Page, err = positiveQuery("page", q.Get("page"), 1, 1_000_000)
-	if err != nil {
-		return ListFilter{}, err
+	page, msg := positiveQuery("page", q.Get("page"), 1, 1_000_000)
+	if msg != "" {
+		return ListFilter{}, msg
 	}
-	f.PageSize, err = positiveQuery("page_size", q.Get("page_size"), 20, 100)
-	if err != nil {
-		return ListFilter{}, err
+	f.Page = page
+	pageSize, msg := positiveQuery("page_size", q.Get("page_size"), 20, 100)
+	if msg != "" {
+		return ListFilter{}, msg
 	}
-	return f, nil
+	f.PageSize = pageSize
+	return f, ""
 }
 
 // ParseMonth 解析 ?month=2026-12。month 为空时用 now 所在的月份。
 // now 由调用方传入，测试就可以固定时间，不用去改电脑时钟。
-func ParseMonth(raw string, now time.Time) (Month, error) {
+func ParseMonth(raw string, now time.Time) (Month, string) {
 	label := strings.TrimSpace(raw)
 	if label == "" {
 		label = now.Format("2006-01")
 	}
 	start, err := time.Parse("2006-01", label)
 	if err != nil || start.Format("2006-01") != label {
-		return Month{}, Invalid("month 需要是 YYYY-MM，例如 2026-12")
+		return Month{}, "month 需要是 YYYY-MM，例如 2026-12"
 	}
 	return Month{
 		Label: label,
 		Start: start.Format("2006-01-02"),
 		End:   start.AddDate(0, 1, 0).Format("2006-01-02"),
-	}, nil
+	}, ""
 }
 
-func optionalType(raw string) (string, error) {
+func optionalType(raw string) (string, string) {
 	if strings.TrimSpace(raw) == "" {
-		return "", nil
+		return "", ""
 	}
 	return normalizeType(raw)
 }
 
-func positiveQuery(name, raw string, fallback, max int) (int, error) {
+func positiveQuery(name, raw string, fallback, max int) (int, string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return fallback, nil
+		return fallback, ""
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 {
-		return 0, Invalid(name + " 必须是正整数")
+		return 0, name + " 必须是正整数"
 	}
 	if n > max {
-		return 0, Invalid(fmt.Sprintf("%s 不能大于 %d", name, max))
+		return 0, fmt.Sprintf("%s 不能大于 %d", name, max)
 	}
-	return n, nil
+	return n, ""
 }

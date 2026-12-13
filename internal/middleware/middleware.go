@@ -13,8 +13,6 @@ import (
 	"runtime/debug"
 	"time"
 
-	"pocket-ledger/internal/response"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -63,7 +61,7 @@ func AccessLog() gin.HandlerFunc {
 func Recovery() gin.HandlerFunc {
 	return gin.CustomRecovery(func(c *gin.Context, recovered any) {
 		log.Printf("panic request_id=%s err=%v\n%s", ID(c), recovered, debug.Stack())
-		response.Error(c, http.StatusInternalServerError, "服务器内部错误")
+		c.JSON(http.StatusInternalServerError, gin.H{"ok": false, "error": "服务器内部错误"})
 	})
 }
 
