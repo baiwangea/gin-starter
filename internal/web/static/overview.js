@@ -1,3 +1,5 @@
+// 概览页：同时请求月汇总和最近 5 笔，填进页面上已有的空位子。
+// 元素用 id 找，例如 getElementById("balance") 对应 HTML 里的 id="balance"。
 (function () {
   const L = window.Ledger;
 

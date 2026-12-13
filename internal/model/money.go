@@ -15,7 +15,8 @@ const maxYuan int64 = 100_000_000 // 1 亿元，挡住明显手滑
 
 // YuanToCents 把用户输入的金额字符串换成「分」。
 // 接受 "12"、"12.5"、"12.50"、".5"，不接受千分位逗号和超过两位的小数。
-// 第二个返回值是给用户看的中文。空字符串表示通过。
+// 第二个返回值是给用户看的中文。空字符串表示这个金额合法。
+// 调用处写成：cents, msg := YuanToCents(s)；如果 msg != ""，就把 msg 返回给页面。
 func YuanToCents(raw string) (int64, string) {
 	s := strings.TrimSpace(raw)
 	if s == "" {

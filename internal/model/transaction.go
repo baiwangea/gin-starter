@@ -1,3 +1,8 @@
+// Package model 检查用户输入，并规定账本在程序里长什么样。
+// 它不碰 HTTP，也不写 SQL。handler 先调用这里，通过了再交给 store。
+//
+// 校验函数统一返回 (结果, 中文提示)。提示是空字符串 "" 才算通过。
+// 这样新手不用先学自定义错误类型，看 if msg != "" 就知道该不该返回 400。
 package model
 
 import (
@@ -39,8 +44,9 @@ type Transaction struct {
 	UpdatedAt   time.Time
 }
 
-// TransactionInput 是浏览器或 curl 送来的原始 JSON。
-// 金额用字符串，避开 JSON 数字的浮点误差。
+// TransactionInput 是浏览器或 curl 送来的原始 JSON，还没检查过。
+// 反引号里的 json:"type" 是结构体标签：JSON 字段叫 type，就填进这个 Go 字段。
+// 金额用字符串，避开 JSON 数字的浮点误差。0.1 在计算机里常常不是精确的 0.1。
 type TransactionInput struct {
 	Type       string `json:"type"`
 	AmountYuan string `json:"amount_yuan"`

@@ -1,3 +1,6 @@
+// 记一笔 / 修改一笔共用这一页。
+// body 上的 data-id 来自服务器模板：新建是 0，修改是那条账的 id。
+// 提交时 POST 是新建，PUT 是修改。字段名要和 Go 结构体的 json 标签一致。
 (function () {
   const L = window.Ledger;
   const editID = Number(document.body.dataset.id || "0");

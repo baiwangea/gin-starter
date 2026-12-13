@@ -1,6 +1,11 @@
-// Package server 负责把路由、中间件和页面拼成一个可以监听的 Gin 引擎。
+// Package server 把「哪个网址交给谁」登记好。
 //
-// 想知道「有哪些地址」，看 New 函数即可。页面和 /api 是两套路由。
+// Gin 的路由就是一张表：方法 + 路径 → 处理函数。
+// r.GET("/health", handler.Health) 的意思是：收到 GET /health 时调用 Health。
+// :id 是路径参数，/transactions/12 里的 12 可以用 c.Param("id") 拿到。
+//
+// 页面和接口是两套地址。页面返回 HTML，/api 返回 JSON。
+// 想看全部地址，读 New 函数即可。
 package server
 
 import (
@@ -31,6 +36,8 @@ func New(db *store.SQLite) *gin.Engine {
 		panic(err)
 	}
 
+	// Use 注册中间件。每个请求都会先经过它们，再进入具体的处理函数。
+	// 先注册的包在外面：日志包住 Recovery，所以就算处理函数 panic，日志也能记下 500。
 	r.Use(middleware.RequestID(), middleware.AccessLog(), middleware.Recovery())
 
 	// 样式和脚本。学习时改完要能刷新看到，所以不让浏览器长期缓存。
@@ -43,6 +50,8 @@ func New(db *store.SQLite) *gin.Engine {
 	r.GET("/health", handler.Health)
 	registerPages(r)
 
+	// Group 给一组路由加共同前缀。下面写的是 /transactions，实际地址是 /api/transactions。
+	// 页面用的 /transactions 没有 /api 前缀，两边不会抢同一个地址。
 	h := handler.New(db)
 	api := r.Group("/api")
 	{

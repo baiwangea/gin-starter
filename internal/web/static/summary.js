@@ -1,3 +1,4 @@
+// 月报页：只请求 /api/summary，再把支出和收入拆成左右两列。
 (function () {
   const L = window.Ledger;
 

@@ -1,7 +1,11 @@
-// Package store 负责把账写进 SQLite，再读出来。
+// Package store 负责把账写进 SQLite 文件，再读出来。
 //
-// 这里不做「金额合不合法」这种判断，调用方要先用 model.Normalize。
-// SQL 一律用 ? 占位符接参数，不要用字符串拼接用户输入，否则会有 SQL 注入。
+// 这里不再检查「金额合不合法」。调用方要先用 model.Normalize，通过了才进来。
+//
+// SQL 里的问号是占位符。用户输入通过后面的参数传进去，不要用 + 拼进 SQL 句子。
+// 拼进去的话，备注里如果有人写了 SQL，就可能改掉你的数据库，这叫 SQL 注入。
+//
+// database/sql 是 Go 自带的数据库接口。真正认识 SQLite 文件格式的是下面导入的驱动。
 package store
 
 import (
@@ -102,6 +106,9 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
+// scanTx 把查询出来的一行填进 Transaction。
+// Scan 的参数必须是地址（前面带 &），数据库才能把值写进这些变量。
+// 列的顺序必须和上面 txColumns 里写的顺序一样，对错一位，后面的字段就会串掉。
 func scanTx(row scanner) (model.Transaction, error) {
 	var (
 		t                  model.Transaction
@@ -132,6 +139,10 @@ func scanTx(row scanner) (model.Transaction, error) {
 }
 
 // Create 插入一笔记账，并返回带 id 和时间的完整记录。
+//
+// 问号按顺序对应下面的参数：第一个 ? 是 tx.Type，第二个是金额，依此类推。
+// RETURNING 让插入完成后立刻把新的一行查出来，这样就有数据库分配的 id。
+// QueryRowContext 只期望一行。ctx 取消时，这个查询也会停。
 func (s *SQLite) Create(ctx context.Context, tx model.Transaction) (model.Transaction, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	row := s.db.QueryRowContext(ctx, `
@@ -147,7 +158,7 @@ func (s *SQLite) Create(ctx context.Context, tx model.Transaction) (model.Transa
 	return saved, nil
 }
 
-// Get 按 id 读取。没有这条记录时返回 ErrNotFound。
+// Get 按 id 读取。sql.ErrNoRows 表示一行都没有，这里换成 ErrNotFound，方便接口返回 404。
 func (s *SQLite) Get(ctx context.Context, id int64) (model.Transaction, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT `+txColumns+` FROM transactions WHERE id = ?`, id)
 	tx, err := scanTx(row)

@@ -1,4 +1,10 @@
-// 各页面共用的小工具。页面脚本只关心自己的那一块 DOM。
+// 各页面共用的小工具。页面自己的脚本（overview.js 等）只负责填自己那一块页面。
+//
+// 最外面的 (function () { ... })() 叫立即执行函数：里面的变量不会跑到全局，
+// 只把最后的 window.Ledger 交出去。别的脚本通过 Ledger.api、Ledger.month 使用这里的函数。
+//
+// api() 负责请求 /api。成功时接口是 {"ok":true,"data":...}，这里只把 data 交回去。
+// 失败时 throw，调用方用 try/catch 把 error 里的中文显示到页面上。
 (function () {
   function pad(n) {
     return String(n).padStart(2, "0");

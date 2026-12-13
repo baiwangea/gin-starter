@@ -1,7 +1,16 @@
-// Package handler 处理 /api 下面的请求。
+// Package handler 处理 /api 下面的请求。页面 HTML 不在这里，在 internal/server。
 //
-// 读起来按这个顺序：先看 Create，再看文件末尾的 jsonOK / jsonFail。
-// 校验不通过时，model 直接返回一句中文，这里用 jsonFail 写给浏览器。
+// 第一次读，只看 Create，再看文件末尾的 jsonOK / jsonFail。其他接口是同一套步骤。
+//
+// 一个接口固定四步：
+//  1. 从请求里取出数据（JSON 正文，或 URL 里的 id、查询参数）
+//  2. 让 model 检查。不通过时它返回一句中文，这里立刻 jsonFail 并 return
+//  3. 调用 db 读写 SQLite
+//  4. jsonOK 把结果写成 JSON
+//
+// c *gin.Context 是「当前这一次 HTTP 请求」。读参数、写状态码、写 JSON，都通过它。
+// (h *Handler) 是方法接收者：h.db 就是启动时放进来的数据库。
+// 前面的 * 表示传的是指针。这样函数里用的是同一份数据库，不是复制出一份。
 package handler
 
 import (
@@ -41,29 +50,38 @@ func (h *Handler) Categories(c *gin.Context) {
 	})
 }
 
-// Create 记一笔。成功时状态码是 201。
+// Create 记一笔。成功时状态码是 201（Created），表示「新资源已经建好」。
+// 查询类接口用 200 就够了。
 func (h *Handler) Create(c *gin.Context) {
+	// ShouldBindJSON 按结构体上的 `json:"..."` 标签，把请求体填进 in。
+	// &in 是 in 的地址。函数要修改调用方的变量时，Go 需要地址，不能只传一份拷贝。
+	// 正文不是 JSON，或者 amount_yuan 写成了数字而不是字符串，都会进这个 if。
 	var in model.TransactionInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		jsonFail(c, http.StatusBadRequest, `请求格式不正确。amount_yuan 请传字符串，例如 "12.50"`)
-		return
+		return // 已经写过响应，必须 return，否则还会继续往下执行
 	}
 
+	// msg 是给用户看的中文。空字符串表示检查通过。
+	// 400 Bad Request：请求内容有问题，不是服务器坏了。
 	tx, msg := model.Normalize(in)
 	if msg != "" {
 		jsonFail(c, http.StatusBadRequest, msg)
 		return
 	}
 
+	// c.Request.Context() 跟着这次 HTTP 请求。浏览器中途断开时，数据库查询也会停。
 	saved, err := h.db.Create(c.Request.Context(), tx)
 	if err != nil {
 		dbFail(c, err)
 		return
 	}
+	// View 补上「支出/收入」和「12.50」这种给人看的字段，再写进 data。
 	jsonOK(c, http.StatusCreated, model.View(saved))
 }
 
-// Get 读取一笔。
+// Get 读取一笔。步骤和 Create 相同：先取 id，再查数据库，最后 jsonOK。
+// 差别只是这里没有请求体。
 func (h *Handler) Get(c *gin.Context) {
 	id, msg := parseID(c)
 	if msg != "" {
@@ -187,6 +205,9 @@ func (h *Handler) Summary(c *gin.Context) {
 	})
 }
 
+// parseID 读取路径里的数字，例如 /api/transactions/12 里的 12。
+// c.Param("id") 来自路由 /transactions/:id 里那个冒号名字。
+// 第二个返回值是给用户看的中文。空字符串表示这个 id 合法。
 func parseID(c *gin.Context) (int64, string) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -195,7 +216,11 @@ func parseID(c *gin.Context) (int64, string) {
 	return id, ""
 }
 
-// jsonOK 写出成功响应：{"ok": true, "data": ...}
+// jsonOK 把成功结果写成 JSON。c.JSON 会设置 Content-Type，并立刻把内容交给浏览器。
+// status 是 HTTP 状态码：200 表示成功，201 表示新建成功。
+// gin.H 就是 map[string]any，用来临时拼一个 JSON 对象。字段名要和页面里读的名字一致。
+//
+//	{"ok": true, "data": { ... }}
 func jsonOK(c *gin.Context, status int, data any) {
 	c.JSON(status, gin.H{
 		"ok":   true,
@@ -203,7 +228,11 @@ func jsonOK(c *gin.Context, status int, data any) {
 	})
 }
 
-// jsonFail 写出失败响应：{"ok": false, "error": "原因"}
+// jsonFail 把失败原因写成 JSON。message 应该是人能看懂的中文，不要把 SQL 原文放进去。
+//
+//	{"ok": false, "error": "金额必须大于 0"}
+//
+// 常见状态码：400 输入不合法，404 找不到这条记录，500 服务器自己出了故障。
 func jsonFail(c *gin.Context, status int, message string) {
 	c.JSON(status, gin.H{
 		"ok":    false,
@@ -211,12 +240,14 @@ func jsonFail(c *gin.Context, status int, message string) {
 	})
 }
 
-// dbFail 处理数据库返回的错误。找不到记录是 404，其余是 500。
+// dbFail 把数据库错误分成两类。
+// errors.Is 用来判断 err 是不是某一种已知错误，中间被 fmt.Errorf 包过一层也认得出。
 func dbFail(c *gin.Context, err error) {
 	if errors.Is(err, store.ErrNotFound) {
 		jsonFail(c, http.StatusNotFound, "这条记录不存在，可能已经删除了")
 		return
 	}
+	// 真实原因只写进服务器日志，响应用一句固定的话，避免把内部细节暴露给浏览器。
 	log.Printf("request_id=%s path=%s err=%v", middleware.ID(c), c.Request.URL.Path, err)
 	jsonFail(c, http.StatusInternalServerError, "服务器内部错误")
 }

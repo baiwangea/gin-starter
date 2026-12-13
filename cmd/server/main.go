@@ -1,12 +1,17 @@
-// 命令 pocket-ledger 启动口袋记账。
+// 这是程序的入口，对应命令：go run ./cmd/server
 //
 // 建议阅读顺序：
 //  1. 本文件：程序怎么启动、怎么关闭
-//  2. internal/server：有哪些 URL
-//  3. internal/handler：请求怎么变成一次数据库操作
-//  4. internal/model：金额和日期怎么校验
-//  5. internal/store：SQL 怎么写
-//  6. internal/web：页面路由用的模板，以及每个页面怎么调用接口
+//  2. internal/server：浏览器能访问哪些地址
+//  3. internal/handler：一个接口从读 JSON 到写 JSON
+//  4. internal/model：金额和日期怎么检查
+//  5. internal/store：SQL 怎么读写 SQLite
+//  6. internal/web：页面模板，以及页面里的脚本怎么调接口
+//
+// 先认识几个后面反复出现的写法：
+//   - err != nil：上一步失败了。Go 不用 try/catch，错误是普通返回值，必须当场处理。
+//   - defer：函数结束时才执行，常用来关闭文件、取消超时。
+//   - & 取地址，得到指针；* 表示这个变量存的是地址，不是值本身。
 package main
 
 import (
@@ -27,28 +32,35 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// main 是 Go 程序的起点。package main 才能编译成可执行文件，库代码不能叫 main。
 func main() {
+	// run 把真正的启动过程包起来，这样失败时只在一个地方退出。
 	if err := run(); err != nil {
+		// Fatal 打印错误并结束进程。端口被占用、数据库打不开，都会走到这里。
 		log.Fatal(err)
 	}
 }
 
 func run() error {
-	// Gin 在 init 里会读 GIN_MODE。debug（默认）会在启动时打印路由表，学习时有用。
-	// 正式跑可以：GIN_MODE=release go run ./cmd/server
+	// Gin 默认是 debug：启动时把全部路由打到终端，学习时很好用。
+	// 想关掉这张表：GIN_MODE=release go run ./cmd/server
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	// 先读配置（端口、数据库路径），再打开数据库。
 	cfg := config.Load()
 	db, err := store.Open(cfg.DBPath)
 	if err != nil {
 		return err
 	}
+	// defer 登记「函数返回前要做的事」。无论下面从哪一行 return，连接都会关掉。
 	defer db.Close()
 
 	if cfg.Seed {
-		// 单独一个超时，不要和后面整个进程的生命周期绑在一起。
+		// Context 用来表示「这件事最多做 5 秒」。
+		// 种子数据用自己的超时，不要和后面整个网站的生命周期绑在一起。
+		// cancel 必须调用，否则超时计时器会一直占着。
 		seedCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		seeded, err := db.SeedIfEmpty(seedCtx)
 		cancel()
@@ -60,13 +72,17 @@ func run() error {
 		}
 	}
 
-	// 不用 r.Run。自己持有 http.Server，才能在 Ctrl+C 时把已经进来的请求处理完再退出。
+	// http.Server 是真正听端口的对象。
+	// Handler 是 Gin 路由：每个请求先到这里，再按 URL 分给页面或接口。
+	// 不用 gin 自带的 r.Run，是为了能在 Ctrl+C 时先把已经进来的请求处理完。
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           server.New(db),
-		ReadHeaderTimeout: 5 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second, // 防止有人连上后一直不发送请求头
 	}
 
+	// ListenAndServe 会一直阻塞，所以放进新的 goroutine（可以理解为一条并行的执行线）。
+	// 它把错误送进 errCh。容量是 1：即使这边还没人接收，发送也不会卡住。
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- srv.ListenAndServe()
@@ -75,13 +91,15 @@ func run() error {
 	log.Printf("打开浏览器访问 http://%s", listenURL(cfg.Addr))
 	log.Printf("数据库文件 %s", cfg.DBPath)
 
+	// 操作系统发来 Ctrl+C（SIGINT）或终止信号（SIGTERM）时，往 quit 里送一个值。
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(quit)
 
+	// select 同时等两件事，谁先发生就走谁。
 	select {
 	case err := <-errCh:
-		// 端口被占用等情况。http.ErrServerClosed 只有 Shutdown 之后才会出现，这里还没关。
+		// 常见情况是端口已经被占用。ErrServerClosed 是我们主动 Shutdown 之后才出现的，这里还没关。
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
@@ -90,6 +108,7 @@ func run() error {
 		log.Printf("正在关闭，等待已收到的请求结束")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		// Shutdown 停止接新请求，并等手头的请求结束，最多等 5 秒。
 		if err := srv.Shutdown(ctx); err != nil {
 			return err
 		}
@@ -97,6 +116,8 @@ func run() error {
 	}
 }
 
+// listenURL 把 :8080 补成浏览器能打开的 127.0.0.1:8080。
+// 配置里只写端口，打印时补上本机地址。
 func listenURL(addr string) string {
 	if strings.HasPrefix(addr, ":") {
 		return "127.0.0.1" + addr

@@ -9,6 +9,9 @@ import (
 	"unicode/utf8"
 )
 
+// 下面的函数解析列表和月报的查询参数，例如 ?month=2026-12&page=1。
+// 规则和记一笔一样：第二个返回值是中文提示，空字符串表示参数合法。
+
 // ListFilter 是明细列表的查询条件。零值字段表示「这个条件不限制」。
 type ListFilter struct {
 	Type     string

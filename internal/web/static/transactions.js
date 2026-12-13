@@ -1,3 +1,5 @@
+// 明细页：按当前月份、类型和备注向 /api/transactions 要一页数据，再画成一行一行。
+// 删除分两下：先出现「确认删除」，再发 DELETE。避免手滑删掉。
 (function () {
   const L = window.Ledger;
   const pageSize = 8;
