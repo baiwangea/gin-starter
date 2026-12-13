@@ -1,0 +1,48 @@
+{{define "overview"}}
+{{template "head" .}}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow" id="monthLabel">本月</p>
+      <h1>概览</h1>
+      <p class="lede">这个月进了多少、出了多少，以及最近记下的几笔。</p>
+    </div>
+    <label class="month">月份
+      <input id="month" type="month">
+    </label>
+  </div>
+
+  <p id="alert" class="alert" hidden></p>
+
+  <section class="bento" id="figures">
+    <article class="balance">
+      <span>结余</span>
+      <strong id="balance">—</strong>
+    </article>
+    <article>
+      <span>收入</span>
+      <strong id="income" class="pos">—</strong>
+    </article>
+    <article>
+      <span>支出</span>
+      <strong id="expense" class="neg">—</strong>
+    </article>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>分类</h2>
+    </div>
+    <div id="bars"></div>
+    <p id="barsEmpty" class="quiet" hidden>这个月还没有账。</p>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>最近</h2>
+      <a id="allLink" data-nav="/transactions" href="/transactions">全部明细</a>
+    </div>
+    <div id="recent"></div>
+    <p id="recentEmpty" class="quiet" hidden>记下一笔之后，会出现在这里。</p>
+  </section>
+{{template "foot" .}}
+{{end}}

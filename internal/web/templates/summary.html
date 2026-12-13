@@ -1,0 +1,29 @@
+{{define "summary"}}
+{{template "head" .}}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow" id="monthLabel">本月</p>
+      <h1>月报</h1>
+      <p class="lede" id="narrative">按分类看这个月的收入和支出。</p>
+    </div>
+    <label class="month">月份
+      <input id="month" type="month">
+    </label>
+  </div>
+
+  <p id="alert" class="alert" hidden></p>
+
+  <section class="split">
+    <div>
+      <h2>支出 <span id="expenseTotal" class="aside"></span></h2>
+      <div id="expenseList"></div>
+      <p id="expenseEmpty" class="quiet" hidden>这个月没有支出。</p>
+    </div>
+    <div>
+      <h2>收入 <span id="incomeTotal" class="aside"></span></h2>
+      <div id="incomeList"></div>
+      <p id="incomeEmpty" class="quiet" hidden>这个月没有收入。</p>
+    </div>
+  </section>
+{{template "foot" .}}
+{{end}}

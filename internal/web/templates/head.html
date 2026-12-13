@@ -1,0 +1,23 @@
+{{define "head"}}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · 口袋记账</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-page="{{.Name}}" data-id="{{.ID}}">
+  <header class="top">
+    <div class="top-inner">
+      <a class="mark" href="/">口袋记账</a>
+      <nav class="nav">
+        <a data-nav="/" href="/"{{if eq .Name "overview"}} aria-current="page"{{end}}>概览</a>
+        <a data-nav="/transactions" href="/transactions"{{if or (eq .Name "transactions") .Editing}} aria-current="page"{{end}}>明细</a>
+        <a data-nav="/summary" href="/summary"{{if eq .Name "summary"}} aria-current="page"{{end}}>月报</a>
+      </nav>
+      <a class="btn" data-nav="/transactions/new" href="/transactions/new"{{if and (eq .Name "entry") (not .Editing)}} aria-current="page"{{end}}>记一笔</a>
+    </div>
+  </header>
+  <main>
+{{end}}

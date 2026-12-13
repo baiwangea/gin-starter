@@ -1,0 +1,11 @@
+# 本地账本，每个人的数据都不一样，不要提交
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# 编译产物
+/bin/
+/dist/
+
+.DS_Store

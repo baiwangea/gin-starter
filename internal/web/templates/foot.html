@@ -1,0 +1,8 @@
+{{define "foot"}}
+  </main>
+  <footer class="colophon">数据写在本机 SQLite 文件里。接口前缀是 /api 。</footer>
+  <script src="/static/app.js"></script>
+  {{if .Script}}<script src="/static/{{.Script}}"></script>{{end}}
+</body>
+</html>
+{{end}}
