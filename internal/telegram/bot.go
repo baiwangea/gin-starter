@@ -60,7 +60,8 @@ func Run(ctx context.Context, token, chatIDRaw string, db *store.SQLite) error {
 		}
 		reply := Reply(ctx, db, allowedChatID, update.Message.Chat.ID, update.Message.Text)
 		msg := tgbotapi.NewMessage(update.Message.Chat.ID, reply)
-		// ModeHTML 让 <b>、<code> 变成加粗和等宽，而不是把标签原文发给用户。
+		// ModeHTML 才会把 <b>、<code>、<blockquote> 画成加粗、等宽和卡片。
+		// 不设置的话，用户会看到标签原文。
 		msg.ParseMode = tgbotapi.ModeHTML
 		if _, err := bot.Send(msg); err != nil {
 			log.Printf("发送 Telegram 回复失败：%v", err)

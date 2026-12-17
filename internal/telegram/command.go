@@ -14,39 +14,45 @@ import (
 )
 
 // 回复用 Telegram HTML。用户写的分类和备注必须先 html.EscapeString，
-// 否则备注里一个 < 会让整条消息发送失败。表情是固定的，不来自用户输入。
-const rule = "━━━━━━━━━━━━"
+// 否则备注里一个 < 会让整条消息发送失败。表情和标签是写死的，不来自用户输入。
+//
+// <blockquote> 会被 Telegram 画成左边带色条的卡片。
+// 金额、分类、日期各占一行，比只加粗一整段更容易扫读。
 
 const helpText = `📒 <b>口袋记账</b>
-和网页共用同一本账，记下的账会立刻出现在网页里。
+聊天里记下的账和网页是同一本，刷新页面就能看到。
 
-✨ <b>记一笔</b> · 日期默认今天
+<b>✨ 记一笔</b>
+<blockquote>日期默认今天，备注可以不写
+
 <code>/add 支出 18.50 餐饮 午餐</code>
-也可以直接发：
-<code>支出 18.50 餐饮 午餐</code>
 
-📌 <b>常用菜单</b>
-📋 /list · 本月最近 5 笔
-📊 /summary · 本月收支
-🏷 /categories · 全部分类
-🪪 /whoami · 我的 chat id`
+也可以不打命令，直接发：
+<code>支出 18.50 餐饮 午餐</code></blockquote>
+
+<b>📌 菜单</b>
+<blockquote>📋 /list　本月最近 5 笔
+📊 /summary　本月收入、支出、结余
+🏷 /categories　全部分类
+🪪 /whoami　我的 chat id
+❓ /help　回到这里</blockquote>`
 
 // Reply 根据一条聊天文字决定回复什么。
 // allowedChatID 为 0 时不限制是谁在说话。
 func Reply(ctx context.Context, db *store.SQLite, allowedChatID, chatID int64, text string) string {
 	cmd, args := splitCommand(text)
 	if cmd == "whoami" {
-		return fmt.Sprintf("🪪 <b>你的 chat id</b>\n%s\n<code>%d</code>\n%s\n把这个数字填进 .env 的 TELEGRAM_CHAT_ID，重启后再发消息。之后只有这个聊天能记账。", rule, chatID, rule)
+		return fmt.Sprintf("🪪 <b>你的 chat id</b>\n把下面这串数字填进 .env 的 TELEGRAM_CHAT_ID，重启服务后，只有这个聊天能记账。\n\n<blockquote><code>%d</code></blockquote>", chatID)
 	}
 	if allowedChatID != 0 && chatID != allowedChatID {
-		return fmt.Sprintf("🔒 <b>无法记账</b>\n%s\n这个机器人只接受指定聊天。\n\n你的 chat id\n<code>%d</code>", rule, chatID)
+		return fmt.Sprintf("🔒 <b>无法记账</b>\n这个机器人只接受指定聊天。\n\n<blockquote>你的 chat id\n<code>%d</code></blockquote>\n把这个数字交给管理员，填进 TELEGRAM_CHAT_ID。", chatID)
 	}
 	switch cmd {
 	case "start", "help":
 		return helpText
 	case "categories":
-		return "🏷 <b>可用分类</b>\n" + rule + "\n\n📤 <b>支出</b>\n" + joinCategories(model.ExpenseCategories) +
-			"\n\n📥 <b>收入</b>\n" + joinCategories(model.IncomeCategories)
+		return "🏷 <b>可用分类</b>\n记账时，分类必须是下面其中一项。\n\n<b>📤 支出</b>\n<blockquote>" + joinCategories(model.ExpenseCategories) +
+			"</blockquote>\n<b>📥 收入</b>\n<blockquote>" + joinCategories(model.IncomeCategories) + "</blockquote>"
 	case "记", "add", "记一笔":
 		return add(ctx, db, args)
 	case "list", "明细":
@@ -54,7 +60,7 @@ func Reply(ctx context.Context, db *store.SQLite, allowedChatID, chatID int64, t
 	case "summary", "月报", "汇总":
 		return summary(ctx, db)
 	default:
-		return "🤔 <b>没看懂这句话</b>\n" + rule + "\n发送 /help，或点输入框左边的菜单。"
+		return "🤔 <b>没看懂这句话</b>\n<blockquote>可以这样记账：\n<code>支出 18.50 餐饮 午餐</code>\n\n或点输入框左边的 / 菜单。</blockquote>"
 	}
 }
 
@@ -84,7 +90,7 @@ func splitCommand(text string) (cmd, args string) {
 func add(ctx context.Context, db *store.SQLite, args string) string {
 	fields := strings.Fields(args)
 	if len(fields) < 3 {
-		return "⚠️ <b>还不能记账</b>\n" + rule + "\n类型、金额、分类要写全，备注可以不写。\n\n<code>/add 支出 18.50 餐饮 午餐</code>"
+		return "⚠️ <b>还不能记账</b>\n类型、金额、分类要写全，备注可以不写。\n\n<blockquote>示例\n<code>/add 支出 18.50 餐饮 午餐</code></blockquote>"
 	}
 	note := ""
 	if len(fields) > 3 {
@@ -98,27 +104,26 @@ func add(ctx context.Context, db *store.SQLite, args string) string {
 		OccurredOn: time.Now().Format("2006-01-02"),
 	})
 	if msg != "" {
-		return "⚠️ <b>还不能记账</b>\n" + rule + "\n" + html.EscapeString(msg) + "\n\n<code>/add 支出 18.50 餐饮 午餐</code>"
+		return "⚠️ <b>还不能记账</b>\n<blockquote>" + html.EscapeString(msg) + "</blockquote>\n<blockquote>示例\n<code>/add 支出 18.50 餐饮 午餐</code></blockquote>"
 	}
 	saved, err := db.Create(ctx, tx)
 	if err != nil {
 		log.Printf("telegram 记账失败：%v", err)
-		return "❌ <b>记账没有成功</b>\n" + rule + "\n请稍后再试。若一直失败，查看运行服务的终端日志。"
+		return "❌ <b>记账没有成功</b>\n<blockquote>这笔没有写入账本。请稍后再试。若一直失败，查看运行服务的终端日志。</blockquote>"
 	}
 	view := model.View(saved)
-	noteLine := "无"
+	noteLine := "未填写"
 	if view.Note != "" {
 		noteLine = html.EscapeString(view.Note)
 	}
-	return fmt.Sprintf("✅ <b>已记下 · %s</b>\n%s\n%s %s\n💰 <b>%s%s 元</b>\n📅 %s\n📝 %s\n🔖 编号 #%d\n%s\n网页账本已同步",
+	return fmt.Sprintf("✅ <b>已记下</b>\n<blockquote>%s <b>%s</b>\n🏷 分类　%s %s\n💰 金额　<b>%s%s 元</b>\n📅 日期　%s\n📝 备注　%s\n🔖 编号　#%d</blockquote>\n网页账本已同步。\n/list 最近明细　·　/summary 本月月报",
+		typeEmoji(view.Type),
 		view.TypeLabel,
-		rule,
 		categoryEmoji(view.Category), html.EscapeString(view.Category),
 		signOf(view.Type), html.EscapeString(groupedYuan(view.AmountYuan)),
 		html.EscapeString(prettyDate(view.OccurredOn)),
 		noteLine,
 		view.ID,
-		rule,
 	)
 }
 
@@ -132,20 +137,21 @@ func list(ctx context.Context, db *store.SQLite) string {
 	})
 	if err != nil {
 		log.Printf("telegram 查询明细失败：%v", err)
-		return "❌ <b>暂时查不到明细</b>\n" + rule + "\n请稍后再试。"
+		return "❌ <b>暂时查不到明细</b>\n<blockquote>请稍后再试。若一直失败，查看运行服务的终端日志。</blockquote>"
 	}
+	title := monthTitle(time.Now())
 	if total == 0 {
-		return "📋 <b>" + monthTitle(time.Now()) + " · 明细</b>\n" + rule + "\n这个月还没有账。\n\n<code>/add 支出 18.50 餐饮 午餐</code>"
+		return "📋 <b>" + title + " · 明细</b>\n<blockquote>这个月还没有账。</blockquote>\n<blockquote>示例\n<code>/add 支出 18.50 餐饮 午餐</code></blockquote>"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "📋 <b>%s · 明细</b>\n最近 %d 笔 · 共 %d 笔\n%s", monthTitle(time.Now()), len(items), total, rule)
-	for i, item := range items {
+	fmt.Fprintf(&b, "📋 <b>%s · 明细</b>\n最近 %d 笔，本月共 %d 笔", title, len(items), total)
+	for _, item := range items {
 		view := model.View(item)
-		note := "无备注"
+		note := "未填写"
 		if view.Note != "" {
 			note = html.EscapeString(view.Note)
 		}
-		fmt.Fprintf(&b, "\n\n<b>%s</b>  %s\n%s %s\n💰 <b>%s%s 元</b>\n📝 %s",
+		fmt.Fprintf(&b, "\n<blockquote><b>%s · %s</b>\n%s %s\n💰 <b>%s%s 元</b>\n📝 %s</blockquote>",
 			html.EscapeString(shortDate(view.OccurredOn)),
 			view.TypeLabel,
 			categoryEmoji(view.Category),
@@ -154,11 +160,8 @@ func list(ctx context.Context, db *store.SQLite) string {
 			html.EscapeString(groupedYuan(view.AmountYuan)),
 			note,
 		)
-		if i != len(items)-1 {
-			b.WriteString("\n┈┈┈┈┈┈┈┈┈┈┈┈")
-		}
 	}
-	fmt.Fprintf(&b, "\n%s\n发送 /summary 查看本月汇总", rule)
+	b.WriteString("\n/summary 查看本月汇总")
 	return b.String()
 }
 
@@ -170,23 +173,23 @@ func summary(ctx context.Context, db *store.SQLite) string {
 	sum, err := db.Summarize(ctx, month.Start, month.End)
 	if err != nil {
 		log.Printf("telegram 汇总失败：%v", err)
-		return "❌ <b>暂时出不了月报</b>\n" + rule + "\n请稍后再试。"
+		return "❌ <b>暂时出不了月报</b>\n<blockquote>请稍后再试。若一直失败，查看运行服务的终端日志。</blockquote>"
 	}
 	balance := sum.IncomeCents - sum.ExpenseCents
 	var b strings.Builder
-	fmt.Fprintf(&b, "📊 <b>%s · 月报</b>\n%s\n💚 收入\n    <b>%s 元</b>\n❤️ 支出\n    <b>%s 元</b>\n💎 结余\n    <b>%s 元</b>",
+	fmt.Fprintf(&b, "📊 <b>%s · 月报</b>\n<blockquote>💚 收入　<b>%s 元</b>\n❤️ 支出　<b>%s 元</b>\n%s 结余　<b>%s 元</b></blockquote>",
 		html.EscapeString(monthTitleFromLabel(month.Label)),
-		rule,
 		html.EscapeString(groupedYuan(model.FormatYuan(sum.IncomeCents))),
 		html.EscapeString(groupedYuan(model.FormatYuan(sum.ExpenseCents))),
-		html.EscapeString(groupedYuan(model.FormatYuan(balance))),
+		balanceEmoji(balance),
+		html.EscapeString(signedYuan(balance)),
 	)
 	writeCategoryGroup(&b, "📤 支出构成", sum.Categories, model.TypeExpense)
 	writeCategoryGroup(&b, "📥 收入构成", sum.Categories, model.TypeIncome)
 	if len(sum.Categories) == 0 {
-		b.WriteString("\n" + rule + "\n这个月还没有账。\n<code>/add 支出 18.50 餐饮 午餐</code>")
+		b.WriteString("\n<blockquote>这个月还没有账。</blockquote>\n<blockquote>示例\n<code>/add 支出 18.50 餐饮 午餐</code></blockquote>")
 	} else {
-		b.WriteString("\n" + rule + "\n发送 /list 查看最近明细")
+		b.WriteString("\n/list 查看最近明细")
 	}
 	return b.String()
 }
@@ -203,13 +206,14 @@ func writeCategoryGroup(b *strings.Builder, title string, rows []store.CategoryS
 	if len(matched) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "\n%s\n<b>%s</b>", rule, title)
+	fmt.Fprintf(b, "\n<b>%s</b>", title)
 	for _, row := range matched {
-		fmt.Fprintf(b, "\n%s %s\n    <b>%s 元</b> · %d 笔\n    %s",
+		fmt.Fprintf(b, "\n<blockquote>%s <b>%s</b>\n%s 元 · %d 笔 · %s\n%s</blockquote>",
 			categoryEmoji(row.Category),
 			html.EscapeString(row.Category),
 			html.EscapeString(groupedYuan(model.FormatYuan(row.TotalCents))),
 			row.Count,
+			share(row.TotalCents, total),
 			meter(row.TotalCents, total),
 		)
 	}
@@ -221,6 +225,46 @@ func joinCategories(names []string) string {
 		lines[i] = categoryEmoji(name) + " " + html.EscapeString(name)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// share 是这一类占该组合计的百分比。不足 1% 不用 < 开头，
+// 否则 Telegram 会把 <1% 当成非法 HTML 标签，整条月报发不出去。
+func share(part, total int64) string {
+	if total <= 0 || part <= 0 {
+		return "占 0%"
+	}
+	pct := part * 100 / total
+	if pct == 0 {
+		return "不足 1%"
+	}
+	return fmt.Sprintf("占 %d%%", pct)
+}
+
+func balanceEmoji(cents int64) string {
+	switch {
+	case cents > 0:
+		return "💎"
+	case cents < 0:
+		return "📉"
+	default:
+		return "⚖️"
+	}
+}
+
+func typeEmoji(typ string) string {
+	if typ == model.TypeIncome {
+		return "📥"
+	}
+	return "📤"
+}
+
+// signedYuan 给结余补上正负号。收入和支出本身已经有标题，不再加号。
+func signedYuan(cents int64) string {
+	raw := groupedYuan(model.FormatYuan(cents))
+	if cents > 0 {
+		return "+" + raw
+	}
+	return strings.Replace(raw, "-", "−", 1)
 }
 
 // meter 用 8 格表示这一类占该组合计的比例。最大的一类会铺满。

@@ -33,12 +33,12 @@ func TestReplyAddAndList(t *testing.T) {
 	}
 
 	reply = Reply(context.Background(), db, 42, 42, "支出 18.50 餐饮 午餐")
-	if !strings.Contains(reply, "已记下") || !strings.Contains(reply, "18.50") {
+	if !strings.Contains(reply, "已记下") || !strings.Contains(reply, "18.50") || !strings.Contains(reply, "<blockquote>") {
 		t.Fatalf("记账回复不对：%s", reply)
 	}
 
 	reply = Reply(context.Background(), db, 0, 1, "/summary")
-	if !strings.Contains(reply, "18.50") || !strings.Contains(reply, "餐饮") {
+	if !strings.Contains(reply, "18.50") || !strings.Contains(reply, "餐饮") || !strings.Contains(reply, "占 ") {
 		t.Fatalf("汇总应包含刚记的账：%s", reply)
 	}
 
