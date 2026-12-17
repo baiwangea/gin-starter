@@ -6,6 +6,7 @@ package config
 
 import (
 	"bufio"
+	"log"
 	"os"
 	"strings"
 )
@@ -18,11 +19,16 @@ type Config struct {
 	DBPath string
 	// Seed 为 true 时，空数据库会写入几笔示例账。
 	Seed bool
+	// TelegramToken 是 BotFather 给的令牌。空字符串表示不启动机器人。
+	TelegramToken string
+	// TelegramChatID 只允许这一个聊天使用机器人。空字符串表示不限制。
+	TelegramChatID string
 }
 
 // LoadDotEnv 读取项目根目录的 .env，把里面的 KEY=VALUE 放进进程的环境变量。
 // 文件不存在不算错误，这时仍然使用 Load 里的默认值。
-// 终端里已经设置过的变量不会被 .env 覆盖，方便临时改端口：PORT=8081 go run ./cmd/server。
+// .env 里写了的项会盖过终端里已经 export 的同名变量。
+// 否则像 ~/.bash_profile 里残留的 TELEGRAM_BOT_TOKEN 会一直盖住 .env，机器人就连错账号。
 // 改完 .env 要重新 go run，正在跑的进程不会自己重新读文件。
 func LoadDotEnv() error {
 	f, err := os.Open(".env")
@@ -40,11 +46,12 @@ func LoadDotEnv() error {
 		if !ok {
 			continue
 		}
-		// 终端里已经有的值优先，避免 .env 把临时调试用的端口盖掉。
-		if os.Getenv(key) == "" {
-			if err := os.Setenv(key, value); err != nil {
-				return err
-			}
+		// 只提示名字，不把令牌打进日志。
+		if old := os.Getenv(key); old != "" && old != value {
+			log.Printf("使用 .env 中的 %s，不再用终端里原来的值", key)
+		}
+		if err := os.Setenv(key, value); err != nil {
+			return err
 		}
 	}
 	return scanner.Err()
@@ -75,9 +82,11 @@ func parseEnvLine(line string) (key, value string, ok bool) {
 // 环境变量和 .env 都没写时，用 getenv 的第二个参数，所以不配任何东西也能直接跑。
 func Load() Config {
 	return Config{
-		Addr:   ":" + getenv("PORT", "8080"),
-		DBPath: getenv("DB_PATH", "data/ledger.db"),
-		Seed:   getenv("SEED", "1") != "0",
+		Addr:           ":" + getenv("PORT", "8080"),
+		DBPath:         getenv("DB_PATH", "data/ledger.db"),
+		Seed:           getenv("SEED", "1") != "0",
+		TelegramToken:  getenv("TELEGRAM_BOT_TOKEN", ""),
+		TelegramChatID: getenv("TELEGRAM_CHAT_ID", ""),
 	}
 }
 

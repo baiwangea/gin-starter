@@ -7,6 +7,7 @@
 //  4. internal/model：金额和日期怎么检查
 //  5. internal/store：SQL 怎么读写 SQLite
 //  6. internal/web：页面模板，以及页面里的脚本怎么调接口
+//  7. internal/telegram：聊天机器人怎么把一句话记进同一本账
 //
 // 先认识几个后面反复出现的写法：
 //   - err != nil：上一步失败了。Go 不用 try/catch，错误是普通返回值，必须当场处理。
@@ -28,6 +29,7 @@ import (
 	"pocket-ledger/internal/config"
 	"pocket-ledger/internal/server"
 	"pocket-ledger/internal/store"
+	"pocket-ledger/internal/telegram"
 
 	"github.com/gin-gonic/gin"
 )
@@ -97,6 +99,25 @@ func run() error {
 	log.Printf("打开浏览器访问 http://%s", listenURL(cfg.Addr))
 	log.Printf("数据库文件 %s", cfg.DBPath)
 
+	// 机器人和网站同时跑。token 为空就跳过，不影响打开网页。
+	// botCancel 在 Ctrl+C 时调用，Run 里的长轮询会跟着停。
+	// botDone 用来等机器人真正退出，再关闭数据库，避免还在记账时把文件关掉。
+	botCtx, botCancel := context.WithCancel(context.Background())
+	defer botCancel()
+	botDone := make(chan struct{})
+	if cfg.TelegramToken == "" {
+		close(botDone)
+		log.Printf("TELEGRAM_BOT_TOKEN 为空，不启动 Telegram 机器人")
+	} else {
+		go func() {
+			defer close(botDone)
+			err := telegram.Run(botCtx, cfg.TelegramToken, cfg.TelegramChatID, db)
+			if err != nil && !errors.Is(err, context.Canceled) {
+				log.Printf("Telegram 机器人退出：%v", err)
+			}
+		}()
+	}
+
 	// 操作系统发来 Ctrl+C（SIGINT）或终止信号（SIGTERM）时，往 quit 里送一个值。
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
@@ -112,6 +133,12 @@ func run() error {
 		return err
 	case <-quit:
 		log.Printf("正在关闭，等待已收到的请求结束")
+		botCancel()
+		select {
+		case <-botDone:
+		case <-time.After(3 * time.Second):
+			log.Printf("Telegram 机器人未在 3 秒内退出，继续关闭网站")
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		// Shutdown 停止接新请求，并等手头的请求结束，最多等 5 秒。

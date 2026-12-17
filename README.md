@@ -20,11 +20,7 @@ go run ./cmd/server
 cp .env.example .env
 ```
 
-改完 `.env` 要重新 `go run`。临时覆盖可以写在命令前面，它的优先级更高：
-
-```bash
-PORT=8081 DB_PATH=data/my.db SEED=0 go run ./cmd/server
-```
+改完 `.env` 要重新 `go run`。`.env` 里写了的项会盖过终端里已经 `export` 的同名变量，避免旧的机器人令牌残留。临时改端口直接改 `.env` 里的 `PORT`。
 
 `Ctrl+C` 会等已经进来的请求处理完再退出。
 
@@ -35,6 +31,28 @@ go test ./...
 ```
 
 清空重来：停掉程序，删除 `data/ledger.db`，再启动。空库会重新写入示例数据。`SEED=0` 时不写。
+
+## Telegram 机器人
+
+代码在 `internal/telegram`。它和网页读写同一本 SQLite 账。`TELEGRAM_BOT_TOKEN` 留空时，机器人不启动，网站照常可用。
+
+1. 在 Telegram 搜索 `@BotFather`，发送 `/newbot`，按提示拿到 token。
+2. 把 token 填进 `.env` 的 `TELEGRAM_BOT_TOKEN`。
+3. 重新 `go run ./cmd/server`。终端出现 `Telegram 机器人已启动：@你的机器人名` 就可以聊天了。
+4. 给机器人发 `/whoami`，把数字填进 `TELEGRAM_CHAT_ID`，再重启。之后别人就不能往你的账本里记账。
+
+机器人启动时会调用 Telegram 的 `setMyCommands`，把命令登记到输入框左边的菜单。菜单名只能是小写英文，所以菜单里是 `/add`，不是 `/记`。改完要重新 `go run`，再重新打开和机器人的聊天才能看到。
+
+聊天里可以这样记：
+
+```text
+/记 支出 18.50 餐饮 午餐
+支出 18.50 餐饮 午餐
+/list
+/summary
+```
+
+开发时用的是长轮询：程序自己去问 Telegram 有没有新消息，不需要公网地址。
 
 ## 架构与流程
 
@@ -131,6 +149,7 @@ flowchart TD
 | `internal/model` | 金额、日期、分类是否合法 |
 | `internal/store` | SQL 和 SQLite 文件 |
 | `internal/web` | HTML 模板、CSS、页面脚本 |
+| `internal/telegram` | Telegram 长轮询机器人，和网页共用账本 |
 | `internal/middleware` | 请求编号、访问日志、接住 panic |
 
 ## 建议阅读顺序
@@ -154,6 +173,7 @@ internal/model              校验和金额
 internal/store              SQLite
 internal/middleware         请求号、访问日志、接住 panic
 internal/web                页面模板、样式和脚本（编译进二进制）
+internal/telegram           Telegram 机器人命令和长轮询
 ```
 
 ## HTTP 接口
@@ -208,7 +228,7 @@ curl -s http://127.0.0.1:8080/api/transactions \
 
 ## 环境变量
 
-启动时先读根目录的 `.env`，再读 `internal/config/config.go` 里的默认值。`.env` 不提交。`.env.example` 是给仓库用的模板，内容和下面这张表一致。`.env` 没写、文件也不存在时，用表里的默认值。终端里已经导出的同名变量盖过 `.env`。
+启动时先读根目录的 `.env`，再读 `internal/config/config.go` 里的默认值。`.env` 不提交。`.env.example` 是给仓库用的模板，内容和下面这张表一致。`.env` 没写、文件也不存在时，用表里的默认值。`.env` 里写了的名字会盖过终端里已经导出的同名变量。
 
 | 变量 | `.env` 里的值 | 文件和终端都没写时 | 含义 |
 | --- | --- | --- | --- |
@@ -216,6 +236,8 @@ curl -s http://127.0.0.1:8080/api/transactions \
 | `DB_PATH` | `data/ledger.db` | `data/ledger.db` | SQLite 文件 |
 | `SEED` | `1` | `1` | 设成 `0` 则不写入示例数据 |
 | `GIN_MODE` | `debug` | `debug` | 设成 `release` 关掉启动时的路由表 |
+| `TELEGRAM_BOT_TOKEN` | 空 | 空 | BotFather 给的令牌。空则不启动机器人 |
+| `TELEGRAM_CHAT_ID` | 空 | 空 | 只允许这个聊天记账。空则不限制 |
 
 ## 可以自己改的练习
 
