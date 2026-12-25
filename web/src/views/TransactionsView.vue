@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import DatePicker from '../components/DatePicker.vue'
 import MonthPicker from '../components/MonthPicker.vue'
 import TransactionDrawer from '../components/TransactionDrawer.vue'
 import TransactionRow from '../components/TransactionRow.vue'
@@ -8,7 +9,7 @@ import { createTransaction, deleteTransaction, fetchCategories, fetchTransaction
 import type { Categories, Transaction } from '../types'
 import { bumpData, confirmDialog, openQuickAdd, toast, ui } from '../ui'
 import { useMonth } from '../useMonth'
-import { monthRange } from '../utils'
+import { monthRange, pad, today } from '../utils'
 
 const route = useRoute()
 const month = useMonth()
@@ -19,6 +20,8 @@ const pageSize = ref(10)
 const type = ref(typeof route.query.type === 'string' ? route.query.type : '')
 const category = ref(typeof route.query.category === 'string' ? route.query.category : '')
 const keyword = ref('')
+const dateFrom = ref('')
+const dateTo = ref('')
 const sort = ref<'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc'>('date-desc')
 const categories = ref<Categories>({ expense: [], income: [] })
 const loading = ref(true)
@@ -27,6 +30,7 @@ const drawerItem = ref<Transaction | null>(null)
 const selected = ref<Set<number>>(new Set())
 const filterOpen = ref(false)
 const filterRoot = ref<HTMLElement | null>(null)
+const filterStyle = ref<Record<string, string>>({})
 let keywordTimer: ReturnType<typeof setTimeout> | undefined
 
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
@@ -42,11 +46,45 @@ const visibleItems = computed(() => {
   if (sort.value === 'date-asc') rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on))
   return rows
 })
+const effectiveRange = computed(() => {
+  const range = monthRange(month.value)
+  let from = dateFrom.value || range.from
+  let to = dateTo.value || range.to
+  if (from > to) [from, to] = [to, from]
+  return { from, to }
+})
+
+function setRange(from: string, to: string) {
+  dateFrom.value = from
+  dateTo.value = to
+}
+
+function quickRange(kind: 'month' | '7d' | '30d' | 'last-month' | 'year') {
+  const now = new Date()
+  const fmt = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  if (kind === 'month') setRange('', '')
+  if (kind === '7d') { const start = new Date(now); start.setDate(now.getDate() - 6); setRange(fmt(start), today()) }
+  if (kind === '30d') { const start = new Date(now); start.setDate(now.getDate() - 29); setRange(fmt(start), today()) }
+  if (kind === 'last-month') {
+    const first = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    const last = new Date(now.getFullYear(), now.getMonth(), 0)
+    setRange(fmt(first), fmt(last))
+  }
+  if (kind === 'year') setRange(`${now.getFullYear()}-01-01`, today())
+}
+
 const activeFilters = computed(() => {
   const chips: { key: string; label: string; clear: () => void }[] = []
   if (type.value) chips.push({ key: 'type', label: type.value === 'expense' ? '支出' : '收入', clear: () => { type.value = '' } })
   if (category.value) chips.push({ key: 'category', label: category.value, clear: () => { category.value = '' } })
   if (keyword.value.trim()) chips.push({ key: 'keyword', label: `“${keyword.value.trim()}”`, clear: () => { keyword.value = '' } })
+  if (dateFrom.value || dateTo.value) {
+    chips.push({
+      key: 'date',
+      label: `${effectiveRange.value.from} 至 ${effectiveRange.value.to}`,
+      clear: () => setRange('', ''),
+    })
+  }
   return chips
 })
 const selectedItems = computed(() => items.value.filter((item) => selected.value.has(item.id)))
@@ -57,7 +95,7 @@ async function load() {
   error.value = ''
   try {
     const data = await fetchTransactions({
-      ...monthRange(month.value),
+      ...effectiveRange.value,
       page: page.value,
       pageSize: pageSize.value,
       type: type.value || undefined,
@@ -90,6 +128,7 @@ watch(type, () => {
   resetAndLoad()
 })
 watch(category, resetAndLoad)
+watch([dateFrom, dateTo], resetAndLoad)
 watch(pageSize, resetAndLoad)
 watch(keyword, () => {
   clearTimeout(keywordTimer)
@@ -174,10 +213,24 @@ function clearFilters() {
   type.value = ''
   category.value = ''
   keyword.value = ''
+  setRange('', '')
+}
+
+async function toggleFilter() {
+  filterOpen.value = !filterOpen.value
+  if (!filterOpen.value) return
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  const rect = filterRoot.value?.getBoundingClientRect()
+  if (!rect) return
+  const width = Math.min(340, window.innerWidth - 24)
+  const left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12)
+  const top = Math.min(rect.bottom + 8, window.innerHeight - 520)
+  filterStyle.value = { left: `${left}px`, top: `${Math.max(12, top)}px`, width: `${width}px` }
 }
 
 function onDocumentClick(event: MouseEvent) {
-  if (filterRoot.value && !filterRoot.value.contains(event.target as Node)) filterOpen.value = false
+  const target = event.target as HTMLElement
+  if (filterRoot.value && !filterRoot.value.contains(target) && !target.closest('.filter-pop') && !target.closest('.date-pop')) filterOpen.value = false
 }
 
 onMounted(async () => {
@@ -198,7 +251,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
       <div>
         <p class="eyebrow">流水</p>
         <h1>明细</h1>
-        <p class="hero-sub">点任意一笔打开详情抽屉；勾选多笔可以批量删除；搜备注不用点按钮。</p>
+        <p class="hero-sub">按备注、分类、日期范围搜；点任意一笔打开详情，勾选多笔可以批量删除。</p>
       </div>
       <div class="controls">
         <MonthPicker v-model="month" />
@@ -218,11 +271,12 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
       </label>
 
       <div ref="filterRoot" class="filter-pop-wrap">
-        <button class="btn ghost" type="button" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen">
+        <button class="btn ghost" type="button" :aria-expanded="filterOpen" @click="toggleFilter">
           高级筛选 {{ activeFilters.length ? `(${activeFilters.length})` : '' }} ▾
         </button>
+        <Teleport to="body">
         <Transition name="pop">
-          <div v-if="filterOpen" class="filter-pop">
+          <div v-if="filterOpen" class="filter-pop fixed-pop" :style="filterStyle">
             <label class="filter-field">
               <span>分类</span>
               <select v-model="category">
@@ -247,9 +301,25 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
                 <option :value="50">50 笔</option>
               </select>
             </label>
+            <div class="filter-field">
+              <span>日期范围（不选就是当前月份）</span>
+              <div class="chip-row mini">
+                <button type="button" class="chip small" @click="quickRange('month')">本月</button>
+                <button type="button" class="chip small" @click="quickRange('7d')">最近7天</button>
+                <button type="button" class="chip small" @click="quickRange('30d')">最近30天</button>
+                <button type="button" class="chip small" @click="quickRange('last-month')">上个月</button>
+                <button type="button" class="chip small" @click="quickRange('year')">今年</button>
+              </div>
+              <div class="date-range">
+                <DatePicker v-model="dateFrom" placeholder="开始日期" clearable />
+                <span>至</span>
+                <DatePicker v-model="dateTo" placeholder="结束日期" clearable />
+              </div>
+            </div>
             <button class="btn ghost" type="button" @click="clearFilters">清空全部筛选</button>
           </div>
         </Transition>
+        </Teleport>
       </div>
     </section>
 

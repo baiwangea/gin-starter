@@ -23,6 +23,8 @@ const points = computed(() => {
 
 const deltaText = computed(() => {
   if (!props.kpi.has_delta) return '暂无上期对比'
+  // 上期基数太小时百分比会大得没意义，封顶显示，避免徽章被撑爆。
+  if (Math.abs(props.kpi.delta_percent) > 999) return props.kpi.delta_percent > 0 ? '大幅增长' : '大幅下降'
   const sign = props.kpi.delta_percent > 0 ? '+' : ''
   return `${sign}${props.kpi.delta_percent.toFixed(1)}% 较上期`
 })

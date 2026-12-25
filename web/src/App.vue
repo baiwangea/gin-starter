@@ -81,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
         </RouterLink>
       </nav>
       <button class="search-btn" type="button" @click="ui.commandOpen = true">
-        <span>搜索动作…</span>
+        <span>搜索动作</span>
         <kbd>⌘K</kbd>
       </button>
       <button class="icon-btn theme-btn" type="button" :title="`主题：${themeLabel}，点击切换`" @click="cycleTheme">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import DatePicker from './DatePicker.vue'
 import { createTransaction, fetchCategories, updateTransaction } from '../api'
 import type { Categories, Transaction } from '../types'
 import { isMonth, pad, today } from '../utils'
@@ -237,7 +238,7 @@ onMounted(init)
     <div class="form-grid">
       <label class="field">
         <span>日期</span>
-        <input v-model="date" type="date" required />
+        <DatePicker v-model="date" />
         <span class="chip-row mini">
           <button type="button" class="chip small" :class="{ active: date === today() }" @click="date = today()">今天</button>
           <button type="button" class="chip small" :class="{ active: date === offsetDate(-1) }" @click="date = offsetDate(-1)">昨天</button>

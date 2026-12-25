@@ -998,3 +998,165 @@ kbd {
   .quick-actions { grid-template-columns: repeat(2, 1fr); }
   .month-pop { right: -70px; }
 }
+
+/* 细节修正：浮层层级、尺寸密度、布局对齐。
+   月份/筛选/日期浮层都传送到 body 用 fixed 定位，这里只管外观和层级。 */
+.fixed-pop { position: fixed !important; z-index: 200 !important; }
+.date-pop {
+  position: fixed;
+  z-index: 210;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.26);
+}
+.date-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.date-trigger:hover, .date-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calendar-weekdays { margin-bottom: 6px; color: var(--muted); font-size: 12px; text-align: center; }
+.calendar-grid button {
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  transition: all 0.15s ease;
+}
+.calendar-grid button:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.calendar-grid button.muted { color: var(--muted); opacity: 0.55; }
+.calendar-grid button.today { box-shadow: inset 0 0 0 1.5px var(--accent-2); font-weight: 800; }
+.calendar-grid button.selected { background: var(--accent); color: #fff; font-weight: 800; }
+.date-pop-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.date-range { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.date-range .date-trigger { min-height: 42px; padding: 8px 10px; font-size: 13px; }
+
+/* 整体密度：标题和卡片收一收，信息一屏看更多 */
+.page { max-width: 1120px; padding: 26px 20px 56px; }
+.top-inner { max-width: 1120px; padding: 11px 20px; }
+.footer { max-width: 1120px; }
+h1 { font-size: clamp(30px, 4vw, 40px); }
+.hero { align-items: center; gap: 20px; }
+.hero-sub { margin: 10px 0 0; line-height: 1.6; }
+.eyebrow { margin-bottom: 6px; }
+.controls { align-items: center; }
+.figure-grid { margin-top: 22px; gap: 14px; }
+.figure-card { padding: 18px 20px; border-radius: 18px; }
+.figure-value { font-size: clamp(26px, 3.4vw, 36px); margin-top: 10px; }
+.kpi-card { padding: 17px 19px; border-radius: 18px; }
+.kpi-value { font-size: clamp(24px, 2.8vw, 32px); margin: 11px 0 6px; }
+.panel { padding: 19px 20px; border-radius: 18px; }
+.middle-grid { gap: 14px; margin-top: 14px; }
+.panel-head { flex-wrap: nowrap; align-items: flex-start; }
+.panel-head > div { min-width: 0; }
+.panel-head .text-link { white-space: nowrap; padding-top: 4px; }
+.panel h2 { font-size: 18px; }
+.quick-actions { gap: 10px; margin-top: 12px; }
+.quick-actions > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: 14px;
+}
+.quick-actions span { font-size: 17px; }
+.search-btn { min-width: 168px; justify-content: space-between; }
+.search-btn span { white-space: nowrap; }
+
+/* 明细筛选条对齐：同一行、同一高度 */
+.filter-panel {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 14px 16px;
+}
+.filter-panel .segmented { align-self: center; }
+.filter-panel .filter-field { gap: 0; }
+.filter-panel .filter-field > span { display: none; }
+.filter-panel .filter-field input { min-height: 44px; border-radius: 999px; padding: 10px 17px; }
+.filter-pop-wrap { margin-left: 0; }
+.filter-pop-wrap > .btn { min-height: 44px; white-space: nowrap; }
+.filter-pop { max-height: calc(100vh - 24px); overflow-y: auto; }
+.tx-row { padding: 11px 6px; gap: 12px; }
+.tx-date { white-space: nowrap; }
+.tx-date span { font-size: 11px; }
+.category-bars { gap: 11px; }
+.category-row.clickable { padding: 6px 8px; }
+
+/* 弹窗和表单收紧 */
+.modal-card { width: min(540px, 100%); border-radius: 22px; }
+.modal-head { padding: 19px 22px 0; }
+.modal-body { padding: 17px 22px 22px; }
+.entry-form { gap: 16px; }
+.amount-field input { min-height: 56px; font-size: 27px; }
+.chip { padding: 7px 13px; }
+.field input { min-height: 44px; }
+.entry-layout { margin-top: 22px; gap: 14px; }
+
+/* 入场动画结束后不保留 transform，避免后续卡片盖住浮层 */
+.rise { animation-fill-mode: backwards; }
+.hero { position: relative; z-index: 20; }
+.filter-panel { position: relative; z-index: 20; }
+
+@media (max-width: 900px) {
+  .figure-grid { grid-template-columns: 1fr 1fr; }
+  .figure-card:first-child { grid-column: 1 / -1; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+  .filter-panel { grid-template-columns: 1fr auto; }
+  .filter-panel .segmented { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 720px) {
+  .page { padding: 20px 14px 44px; }
+  .top-inner { padding: 10px 14px; gap: 10px; }
+  .search-btn { min-width: 0; padding: 7px 10px; }
+  .theme-btn { display: none; }
+  .add-btn { white-space: nowrap; padding: 8px 13px; }
+  .hero { align-items: flex-start; }
+  .controls { width: 100%; justify-content: space-between; }
+  .figure-card { padding: 16px; }
+  .figure-value { font-size: 27px; }
+  .quick-actions { grid-template-columns: repeat(3, 1fr); }
+  .quick-actions > *:nth-child(n+4) { display: none; }
+  .middle-grid, .split-grid { grid-template-columns: 1fr; }
+  .panel { padding: 17px 16px; }
+  .filter-panel { grid-template-columns: 1fr; }
+  .filter-pop-wrap > .btn { width: 100%; }
+  .tx-row { grid-template-columns: 42px minmax(0, 1fr) auto; gap: 9px; }
+  .tx-row.has-check { grid-template-columns: 22px 42px minmax(0, 1fr) auto; }
+  .tx-ops { grid-column: auto; }
+  .tx-ops .text-link { display: none; }
+  .tx-note { max-width: 110px; }
+  .modal-backdrop { place-items: end center; padding: 0; }
+  .modal-card, .modal-card.wide {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 24px 24px 0 0;
+  }
+  .form-grid { grid-template-columns: 1fr; }
+  .actions .btn { flex: 1; }
+  .date-range { grid-template-columns: 1fr; }
+  .date-range > span { display: none; }
+}

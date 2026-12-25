@@ -7,14 +7,18 @@ const props = defineProps<{ rows: CategorySum[]; showCount?: boolean }>()
 const emit = defineEmits<{ select: [row: CategorySum] }>()
 
 const max = computed(() => Math.max(0, ...props.rows.map((row) => row.total_cents)))
-const total = computed(() => props.rows.reduce((sum, row) => sum + row.total_cents, 0))
+const totalsByType = computed(() => ({
+  expense: props.rows.filter((row) => row.type === 'expense').reduce((sum, row) => sum + row.total_cents, 0),
+  income: props.rows.filter((row) => row.type === 'income').reduce((sum, row) => sum + row.total_cents, 0),
+}))
 
 function width(row: CategorySum): string {
   return `${max.value ? Math.max(4, (row.total_cents / max.value) * 100) : 0}%`
 }
 
 function share(row: CategorySum): string {
-  return total.value ? `${((row.total_cents / total.value) * 100).toFixed(1)}%` : '0%'
+  const total = totalsByType.value[row.type]
+  return total ? `${((row.total_cents / total) * 100).toFixed(1)}%` : '0%'
 }
 </script>
 

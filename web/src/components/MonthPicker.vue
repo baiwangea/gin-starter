@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { currentMonth, monthLabel, pad } from '../utils'
 
 const props = defineProps<{ modelValue: string }>()
@@ -8,6 +8,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const open = ref(false)
 const viewYear = ref(Number(props.modelValue.slice(0, 4)))
 const root = ref<HTMLElement | null>(null)
+const popStyle = ref<Record<string, string>>({})
 
 const selectedYear = computed(() => Number(props.modelValue.slice(0, 4)))
 const selectedMonth = computed(() => Number(props.modelValue.slice(5, 7)))
@@ -23,17 +24,44 @@ function pick(month: number) {
   open.value = false
 }
 
-function toggle() {
-  viewYear.value = selectedYear.value
-  open.value = !open.value
+async function position() {
+  await nextTick()
+  const rect = root.value?.getBoundingClientRect()
+  if (!rect) return
+  const width = 272
+  const height = 300
+  const left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12)
+  const top = rect.bottom + height + 12 <= window.innerHeight ? rect.bottom + 8 : Math.max(12, rect.top - height - 8)
+  popStyle.value = { left: `${left}px`, top: `${top}px`, width: `${width}px` }
 }
 
+async function toggle() {
+  viewYear.value = selectedYear.value
+  open.value = !open.value
+  if (open.value) await position()
+}
+
+watch(open, (value) => {
+  if (value) {
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+  } else {
+    window.removeEventListener('resize', position)
+    window.removeEventListener('scroll', position, true)
+  }
+})
+
 function onDocumentClick(event: MouseEvent) {
-  if (root.value && !root.value.contains(event.target as Node)) open.value = false
+  const target = event.target as HTMLElement
+  if (root.value && !root.value.contains(target) && !target.closest('.month-pop')) open.value = false
 }
 
 document.addEventListener('mousedown', onDocumentClick)
-onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick))
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', onDocumentClick)
+  window.removeEventListener('resize', position)
+  window.removeEventListener('scroll', position, true)
+})
 </script>
 
 <template>
@@ -45,8 +73,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
     </button>
     <button class="month-step" type="button" aria-label="下个月" @click="shift(1)">›</button>
 
+    <Teleport to="body">
     <Transition name="pop">
-      <div v-if="open" class="month-pop" role="dialog" aria-label="选择月份">
+      <div v-if="open" class="month-pop fixed-pop" :style="popStyle" role="dialog" aria-label="选择月份">
         <div class="month-pop-head">
           <button class="icon-btn" type="button" aria-label="上一年" @click="viewYear--">‹</button>
           <strong>{{ viewYear }}年</strong>
@@ -72,5 +101,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
         </button>
       </div>
     </Transition>
+    </Teleport>
   </div>
 </template>
