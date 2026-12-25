@@ -32,39 +32,40 @@ go test ./...
 
 清空重来：停掉程序，删除 `data/ledger.db`，再启动。空库会重新写入示例数据。`SEED=0` 时不写。
 
-## Vue 数据汇总页
+## Vue 前端
 
-`/dashboard` 是一个 Vue 3 + Vite 写的通用汇总页面，KPI 卡片、趋势图、目标环、
-分类占比和明细列表都有。后端接口是 Gin 的 `GET /api/dashboard`，
-默认读真实账本，也可以切到产品运营、销售、项目三个示例场景，
-看这套模板套到别的业务上长什么样。
+全部页面都是 Vue 3 + Vite + TypeScript 写的单页应用：概览、明细、记一笔、
+月报和通用数据汇总（`/dashboard`，KPI 卡片、趋势图、目标环、分类占比和明细列表）。
+后端接口是 Gin 的 `/api/...`，汇总页默认读真实账本，也可以切到产品运营、销售、
+项目三个示例场景，看这套模板套到别的业务上长什么样。
 
-直接运行后端就能打开，因为 Vue 的构建产物已经放在 `internal/web/dashboard/`，
+直接运行后端就能打开全部页面，因为 Vue 的构建产物已经放在 `internal/web/app/`，
 并用 `go:embed` 打进程序：
 
 ```bash
 go run ./cmd/server
-# 浏览器打开 http://127.0.0.1:8080/dashboard
+# 浏览器打开 http://127.0.0.1:8080
 ```
 
-改 Vue 源码时，源码在 `web/`。开发时先启动后端，再启动 Vite：
+改 Vue 源码时，源码在 `web/`，页面在 `web/src/views/`。
+开发时先启动后端，再启动 Vite 热更新：
 
 ```bash
 cd web
 npm install
 npm run dev
-# 浏览器打开 http://127.0.0.1:5173/dashboard/
+# 浏览器打开 http://127.0.0.1:5173
 ```
 
-改完重新构建，产物会写回 `internal/web/dashboard/`，然后重新 `go run`：
+改完重新构建，产物会写回 `internal/web/app/`，然后重新 `go run`：
 
 ```bash
 cd web
 npm run build
 ```
 
-接口和复用方法见 `web/README.md`。数据结构在 `internal/model/dashboard.go`，
-前端类型在 `web/src/types.ts`，两边字段一一对应。
+前端结构和接口说明见 `web/README.md`。汇总页数据结构在
+`internal/model/dashboard.go`，前端类型在 `web/src/types.ts`，两边字段一一对应。
 
 ## Telegram 机器人
 
@@ -90,14 +91,14 @@ npm run build
 
 ## 架构与流程
 
-这个项目是一个 Gin 进程。浏览器先拿到 HTML 页面，页面里的脚本再请求 `/api`，接口校验后读写本机的 SQLite 文件。
+这个项目是一个 Gin 进程。浏览器先拿到 Vue 单页应用，页面再请求 `/api`，接口校验后读写本机的 SQLite 文件。
 
 ```mermaid
 flowchart TD
   browser[浏览器]
   gin[Gin 路由]
-  pages[页面模板]
-  static[CSS 和 JS]
+  pages[Vue 单页应用]
+  static[打包好的 JS 和 CSS]
   api[handler]
   model[model 校验]
   store[store SQL]
@@ -106,7 +107,7 @@ flowchart TD
   browser -->|"打开 / 或 /transactions"| gin
   gin --> pages
   pages -->|"HTML"| browser
-  browser -->|"/static/..."| static
+  browser -->|"/assets/..."| static
   static --> browser
   browser -->|"fetch /api/..."| gin
   gin --> api
@@ -139,7 +140,7 @@ flowchart TD
 
 ### 页面和接口是两条路
 
-页面地址返回 HTML，接口地址返回 JSON。打开页面时，服务端只渲染模板，不查账。浏览器拿到 HTML 后，再请求 `/static/app.css`、`/static/app.js` 和当前页的脚本，例如 `overview.js`。脚本用 `fetch` 调 `/api`，把返回的数据填进页面。
+页面地址返回同一份 Vue 的 `index.html`，接口地址返回 JSON。打开页面时，服务端不查账。浏览器拿到页面后，再请求 `/assets/` 下面打包好的 JS 和 CSS，Vue 路由根据地址栏决定显示概览、明细、记一笔、月报还是汇总。页面用 `fetch` 调 `/api`，把返回的数据填进页面。刷新任何页面地址都不会 404，因为 Gin 会把这些地址都交给 Vue。
 
 月份放在地址栏的 `?month=2026-12` 里，所以从概览点到明细时，还是同一个月。
 
@@ -151,17 +152,17 @@ flowchart TD
 | `/transactions/:id/edit` | HTML | 修改一笔，例如 `/transactions/12/edit` |
 | `/summary` | HTML | 月报：支出和收入分开看 |
 | `/dashboard` | HTML | Vue 通用汇总页：KPI、趋势图、分类占比、明细 |
-| `/static/...` | CSS / JS | 页面样式和脚本 |
+| `/assets/...` | CSS / JS | Vue 打包后的样式和脚本，文件名带哈希 |
 | `/api/...` | JSON | 真正读写账本 |
 | `/health` | JSON | 确认进程还活着 |
 
-样式在 `internal/web/static/app.css`，每个页面的脚本是同目录下的 `overview.js`、`transactions.js`、`entry.js`、`summary.js`。导航由 `templates/head.html` 共用。这些文件用 `go:embed` 打进程序，在别的目录执行 `go run` 也能打开页面。
+前端源码在 `web/src/`：`views/` 是五个页面，`components/` 是共用组件，`api.ts` 统一调接口，`style.css` 是全站样式。构建产物在 `internal/web/app/`，用 `go:embed` 打进程序，在别的目录执行 `go run` 也能打开页面。
 
 ### 一次「记一笔」怎么走完
 
 以在 `/transactions/new` 点「记下」为例：
 
-1. `entry.js` 把表单收成 JSON，`POST /api/transactions`。金额字段是字符串，例如 `"12.50"`。
+1. Vue 的记一笔页面（`web/src/views/EntryView.vue`）把表单收成 JSON，`POST /api/transactions`。金额字段是字符串，例如 `"12.50"`。
 2. `handler.Create` 读出 JSON。格式不对时直接返回 400。
 3. `model.Normalize` 做校验：类型、金额、分类、日期、备注。金额在这里从「元」换成整数「分」，`12.50` 变成 `1250`。
 4. 校验失败时，`Normalize` 返回一句中文。`Create` 看到这句话不是空的，就用 `c.JSON` 返回 400。页面把 `error` 显示出来。
@@ -183,7 +184,8 @@ flowchart TD
 | `internal/handler` | 读请求、决定状态码、调用校验和存储 |
 | `internal/model` | 金额、日期、分类是否合法 |
 | `internal/store` | SQL 和 SQLite 文件 |
-| `internal/web` | HTML 模板、CSS、页面脚本 |
+| `web` | Vue 前端源码：页面、组件、样式 |
+| `internal/web` | Vue 构建产物，编译进二进制 |
 | `internal/telegram` | Telegram 长轮询机器人，和网页共用账本 |
 | `internal/middleware` | 请求编号、访问日志、接住 panic |
 
@@ -194,7 +196,7 @@ flowchart TD
 3. `internal/handler/handler.go`：请求怎么变成一次数据库操作，错误怎么变成 400 / 404 / 500
 4. `internal/model`：金额为什么用「分」，日期和分类怎么校验
 5. `internal/store/sqlite.go`：SQL 怎么写才不会被注入
-6. `internal/web`：页面模板，以及每个页面怎么调用接口
+6. `web/src`：Vue 页面，以及每个页面怎么调用接口
 7. `internal/server/server_test.go`：用测试把上面的接口串起来点一遍
 
 ## 目录
@@ -207,7 +209,8 @@ internal/handler            HTTP 处理
 internal/model              校验和金额
 internal/store              SQLite
 internal/middleware         请求号、访问日志、接住 panic
-internal/web                页面模板、样式和脚本（编译进二进制）
+web                         Vue 前端源码（页面、组件、样式）
+internal/web                Vue 构建产物（编译进二进制）
 internal/telegram           Telegram 机器人命令和长轮询
 ```
 
@@ -278,7 +281,7 @@ curl -s http://127.0.0.1:8080/api/transactions \
 
 ## 可以自己改的练习
 
-1. 在 `internal/model/transaction.go` 加一个分类「通讯」，页面下拉框会跟着变，因为分类来自接口。
+1. 在 `internal/model/transaction.go` 加一个分类「通讯」，页面分类选项会跟着变，因为分类来自接口。
 2. 拒绝「日期晚于今天」的账。改 `Normalize`，并补一个测试。
 3. 加一个 `GET /api/transactions.csv`，把当前筛选结果导出成表格。
 4. 给 `/api` 加一个简单口令：请求头里没有 `X-Token` 就返回 401。页面里的 `fetch` 也要带上。

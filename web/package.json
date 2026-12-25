@@ -1,5 +1,5 @@
 {
-  "name": "pocket-ledger-dashboard",
+  "name": "pocket-ledger-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@number-flow/vue": "^0.5.2",
-    "vue": "^3.5.48"
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.2",

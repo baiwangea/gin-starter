@@ -64,7 +64,7 @@ func TestDashboardPageAndCSV(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("数据汇总")) {
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`id="app"`)) {
 		t.Fatalf("/dashboard 应该返回 Vue 页面，实际 %d %s", rec.Code, rec.Body.String())
 	}
 

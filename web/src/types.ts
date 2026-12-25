@@ -59,3 +59,58 @@ export interface Dashboard {
 }
 
 export type Scene = 'ledger' | 'operations' | 'sales' | 'projects'
+
+// 账本接口的类型，和 internal/model/transaction.go、handler 的汇总响应对应。
+export interface Transaction {
+  id: number
+  type: 'expense' | 'income'
+  type_label: string
+  amount_cents: number
+  amount_yuan: string
+  category: string
+  note: string
+  occurred_on: string
+  created_at: string
+  updated_at: string
+}
+
+export interface TransactionPage {
+  items: Transaction[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface CategorySum {
+  type: 'expense' | 'income'
+  type_label: string
+  category: string
+  total_cents: number
+  total_yuan: string
+  count: number
+}
+
+export interface MonthSummary {
+  month: string
+  income_cents: number
+  expense_cents: number
+  balance_cents: number
+  income_yuan: string
+  expense_yuan: string
+  balance_yuan: string
+  count: number
+  by_category: CategorySum[]
+}
+
+export interface Categories {
+  expense: string[]
+  income: string[]
+}
+
+export interface TransactionInput {
+  type: 'expense' | 'income'
+  amount_yuan: string
+  category: string
+  note: string
+  occurred_on: string
+}

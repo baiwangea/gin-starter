@@ -1,14 +1,14 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-// 这个 Vue 页面最后由 Gin 在 /dashboard 下面提供服务，
-// 所以 base 要写 /dashboard/，打包后的 JS/CSS 地址才对得上。
-// build 直接输出到 internal/web/dashboard，Go 用 go:embed 把它打进二进制。
+// 全部页面都是 Vue 单页应用，Gin 在根路径提供服务，
+// 所以 base 是 /，打包后的 JS/CSS 在 /assets/ 下面。
+// build 直接输出到 internal/web/app，Go 用 go:embed 把它打进二进制。
 export default defineConfig({
   plugins: [vue()],
-  base: '/dashboard/',
+  base: '/',
   build: {
-    outDir: '../internal/web/dashboard',
+    outDir: '../internal/web/app',
     emptyOutDir: true,
   },
   server: {

@@ -186,19 +186,22 @@ func TestLedgerFlow(t *testing.T) {
 
 func TestPages(t *testing.T) {
 	h := newEngine(t)
+	// 全部页面都是 Vue 单页应用，服务端返回同一份 index.html，
+	// 具体显示哪一页由 Vue 路由决定。写错的地址带 404 状态码，
+	// Vue 会显示「没有这个页面」。
 	pages := []struct {
 		path string
 		text string
 		code int
 	}{
-		{path: "/", text: "概览", code: http.StatusOK},
-		{path: "/transactions", text: "明细", code: http.StatusOK},
-		{path: "/transactions/new", text: "记一笔", code: http.StatusOK},
-		{path: "/transactions/3/edit", text: "改这笔记账", code: http.StatusOK},
-		{path: "/summary", text: "月报", code: http.StatusOK},
-		{path: "/static/app.css", text: "--ink", code: http.StatusOK},
-		{path: "/no-such", text: "没有这个页面", code: http.StatusNotFound},
-		{path: "/transactions/abc/edit", text: "没有这个页面", code: http.StatusNotFound},
+		{path: "/", text: `id="app"`, code: http.StatusOK},
+		{path: "/transactions", text: `id="app"`, code: http.StatusOK},
+		{path: "/transactions/new", text: `id="app"`, code: http.StatusOK},
+		{path: "/transactions/3/edit", text: `id="app"`, code: http.StatusOK},
+		{path: "/summary", text: `id="app"`, code: http.StatusOK},
+		{path: "/dashboard", text: `id="app"`, code: http.StatusOK},
+		{path: "/no-such", text: `id="app"`, code: http.StatusNotFound},
+		{path: "/transactions/abc/edit", text: `id="app"`, code: http.StatusNotFound},
 	}
 	for _, page := range pages {
 		req := httptest.NewRequest(http.MethodGet, page.path, nil)
