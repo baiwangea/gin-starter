@@ -49,6 +49,7 @@ func New(db *store.SQLite) *gin.Engine {
 
 	r.GET("/health", handler.Health)
 	registerPages(r)
+	registerDashboard(r)
 
 	// Group 给一组路由加共同前缀。下面写的是 /transactions，实际地址是 /api/transactions。
 	// 页面用的 /transactions 没有 /api 前缀，两边不会抢同一个地址。
@@ -57,6 +58,8 @@ func New(db *store.SQLite) *gin.Engine {
 	{
 		api.GET("/categories", h.Categories)
 		api.GET("/summary", h.Summary)
+		api.GET("/dashboard", h.Dashboard)
+		api.GET("/dashboard/export.csv", h.DashboardCSV)
 		api.GET("/transactions", h.List)
 		api.POST("/transactions", h.Create)
 		api.GET("/transactions/:id", h.Get)
@@ -109,6 +112,36 @@ func registerPages(r *gin.Engine) {
 			Name: "summary", Title: "月报", Script: "summary.js",
 		})
 	})
+}
+
+// registerDashboard 注册 Vue 通用汇总页。
+//
+// 源码在 web/（Vue 3 + Vite），构建产物在 internal/web/dashboard，
+// 已经用 go:embed 打进二进制。/dashboard 返回 index.html，
+// /dashboard/assets/... 返回打包好的 JS 和 CSS。
+// 以后 Vue 页面里加了前端路由，刷新时找不到文件就回退到 index.html，
+// 让前端路由自己处理，而不是直接 404。
+func registerDashboard(r *gin.Engine) {
+	files := http.FileServer(http.FS(web.Dashboard()))
+	serve := func(c *gin.Context) {
+		c.Header("Cache-Control", "no-cache")
+		path := strings.TrimPrefix(c.Request.URL.Path, "/dashboard")
+		if path == "" || path == "/" {
+			c.Request.URL.Path = "/"
+			files.ServeHTTP(c.Writer, c.Request)
+			return
+		}
+		// 带扩展名的地址是真文件，例如 /dashboard/assets/index-abc.js。
+		// 不带扩展名的是前端路由，回退到 index.html。
+		if !strings.Contains(path[strings.LastIndex(path, "/")+1:], ".") {
+			c.Request.URL.Path = "/"
+		} else {
+			c.Request.URL.Path = path
+		}
+		files.ServeHTTP(c.Writer, c.Request)
+	}
+	r.GET("/dashboard", serve)
+	r.GET("/dashboard/*filepath", serve)
 }
 
 func writePage(c *gin.Context, status int, name string, page web.Page) {

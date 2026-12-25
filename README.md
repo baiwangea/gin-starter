@@ -32,6 +32,40 @@ go test ./...
 
 清空重来：停掉程序，删除 `data/ledger.db`，再启动。空库会重新写入示例数据。`SEED=0` 时不写。
 
+## Vue 数据汇总页
+
+`/dashboard` 是一个 Vue 3 + Vite 写的通用汇总页面，KPI 卡片、趋势图、目标环、
+分类占比和明细列表都有。后端接口是 Gin 的 `GET /api/dashboard`，
+默认读真实账本，也可以切到产品运营、销售、项目三个示例场景，
+看这套模板套到别的业务上长什么样。
+
+直接运行后端就能打开，因为 Vue 的构建产物已经放在 `internal/web/dashboard/`，
+并用 `go:embed` 打进程序：
+
+```bash
+go run ./cmd/server
+# 浏览器打开 http://127.0.0.1:8080/dashboard
+```
+
+改 Vue 源码时，源码在 `web/`。开发时先启动后端，再启动 Vite：
+
+```bash
+cd web
+npm install
+npm run dev
+# 浏览器打开 http://127.0.0.1:5173/dashboard/
+```
+
+改完重新构建，产物会写回 `internal/web/dashboard/`，然后重新 `go run`：
+
+```bash
+cd web
+npm run build
+```
+
+接口和复用方法见 `web/README.md`。数据结构在 `internal/model/dashboard.go`，
+前端类型在 `web/src/types.ts`，两边字段一一对应。
+
 ## Telegram 机器人
 
 代码在 `internal/telegram`。它和网页读写同一本 SQLite 账。`TELEGRAM_BOT_TOKEN` 留空时，机器人不启动，网站照常可用。
@@ -116,6 +150,7 @@ flowchart TD
 | `/transactions/new` | HTML | 记一笔 |
 | `/transactions/:id/edit` | HTML | 修改一笔，例如 `/transactions/12/edit` |
 | `/summary` | HTML | 月报：支出和收入分开看 |
+| `/dashboard` | HTML | Vue 通用汇总页：KPI、趋势图、分类占比、明细 |
 | `/static/...` | CSS / JS | 页面样式和脚本 |
 | `/api/...` | JSON | 真正读写账本 |
 | `/health` | JSON | 确认进程还活着 |
@@ -199,6 +234,8 @@ internal/telegram           Telegram 机器人命令和长轮询
 | GET | `/health` | 进程是否还活着 |
 | GET | `/api/categories` | 收入、支出的分类 |
 | GET | `/api/summary?month=2026-12` | 某月合计。不传 month 就是当前月 |
+| GET | `/api/dashboard?scene=ledger&month=2026-12` | Vue 汇总页数据。scene 可选 ledger、operations、sales、projects |
+| GET | `/api/dashboard/export.csv?scene=ledger&month=2026-12` | 导出汇总明细 CSV |
 | GET | `/api/transactions` | 明细。可用 `type`、`category`、`from`、`to`、`q`、`page`、`page_size` |
 | POST | `/api/transactions` | 记一笔 |
 | GET | `/api/transactions/:id` | 读一笔 |

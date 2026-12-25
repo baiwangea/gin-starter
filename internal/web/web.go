@@ -20,6 +20,13 @@ var templateFiles embed.FS
 //go:embed static/*
 var staticFiles embed.FS
 
+// dashboardFiles 是 Vue 汇总页的构建产物，源码在项目根目录的 web/。
+// 在 web/ 里执行 npm run build，产物会写到这里的 dashboard/，
+// 然后和其它页面一样被 go:embed 打进二进制，部署时不用单独带前端文件。
+//
+//go:embed all:dashboard
+var dashboardFiles embed.FS
+
 // Page 是渲染模板时塞进去的数据。字段名要和模板里的 .Name、.Title 对得上。
 type Page struct {
 	// Name 是页面标识：overview、transactions、entry、summary、notfound。
@@ -42,6 +49,16 @@ func Templates() *template.Template {
 // Static 返回 CSS 和 JS。去掉 static 这一层目录，外面才能用 /static/app.css 访问到 app.css。
 func Static() fs.FS {
 	sub, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// Dashboard 返回 Vue 汇总页的构建产物。去掉 dashboard 这一层目录，
+// 外面用 /dashboard/ 访问 index.html，用 /dashboard/assets/... 访问 JS 和 CSS。
+func Dashboard() fs.FS {
+	sub, err := fs.Sub(dashboardFiles, "dashboard")
 	if err != nil {
 		panic(err)
 	}

@@ -16,6 +16,7 @@
         <a data-nav="/" href="/"{{if eq .Name "overview"}} aria-current="page"{{end}}>概览</a>
         <a data-nav="/transactions" href="/transactions"{{if or (eq .Name "transactions") .Editing}} aria-current="page"{{end}}>明细</a>
         <a data-nav="/summary" href="/summary"{{if eq .Name "summary"}} aria-current="page"{{end}}>月报</a>
+        <a data-nav="/dashboard" href="/dashboard">汇总</a>
       </nav>
       <a class="btn" data-nav="/transactions/new" href="/transactions/new"{{if and (eq .Name "entry") (not .Editing)}} aria-current="page"{{end}}>记一笔</a>
     </div>

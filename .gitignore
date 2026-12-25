@@ -11,4 +11,8 @@
 /bin/
 /dist/
 
+# Vue 前端依赖。构建产物在 internal/web/dashboard，需要提交，
+# 这样只装 Go 的人也能直接 go run 打开 /dashboard。
+web/node_modules/
+
 .DS_Store
