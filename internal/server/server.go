@@ -22,22 +22,35 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Options 是和路由有关、但不是账本数据的开关。来自 .env，由 main 传进来。
+type Options struct {
+	// AccessLog 为 false 时不记录每一条访问。
+	AccessLog bool
+	// TrustedProxies 是可信反向代理。nil 表示请求直接来自浏览器。
+	TrustedProxies []string
+}
+
 // New 组装路由。
 //
 // 中间件的注册顺序就是包裹顺序：先注册的包在最外面。
 // 访问日志放在 Recovery 外面，这样 panic 被接住之后，日志仍能记下 500。
-func New(db *store.SQLite) *gin.Engine {
+func New(db *store.SQLite, opts Options) *gin.Engine {
 	r := gin.New()
 
-	// 这个小工具由浏览器直接访问，前面没有 Nginx。
-	// 设成 nil 表示不信任 X-Forwarded-For，客户端没法伪造来源 IP。
-	if err := r.SetTrustedProxies(nil); err != nil {
+	// 没写 TRUSTED_PROXIES 时传 nil：不信任 X-Forwarded-For，客户端没法伪造来源 IP。
+	// 前面有 Nginx 时，把 Nginx 的地址传进来，日志里才是访客 IP 而不是 Nginx 自己。
+	if err := r.SetTrustedProxies(opts.TrustedProxies); err != nil {
 		panic(err)
 	}
 
 	// Use 注册中间件。每个请求都会先经过它们，再进入具体的处理函数。
 	// 先注册的包在外面：日志包住 Recovery，所以就算处理函数 panic，日志也能记下 500。
-	r.Use(middleware.RequestID(), middleware.AccessLog(), middleware.Recovery())
+	chain := []gin.HandlerFunc{middleware.RequestID()}
+	if opts.AccessLog {
+		chain = append(chain, middleware.AccessLog())
+	}
+	chain = append(chain, middleware.Recovery())
+	r.Use(chain...)
 
 	r.GET("/health", handler.Health)
 	registerApp(r)

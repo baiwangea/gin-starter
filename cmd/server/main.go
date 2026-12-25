@@ -50,14 +50,24 @@ func run() error {
 		return err
 	}
 
-	// Gin 默认是 debug：启动时把全部路由打到终端，学习时很好用。
-	// 想关掉这张表：把 .env 里的 GIN_MODE 改成 release，或启动时写 GIN_MODE=release。
-	if os.Getenv("GIN_MODE") == "release" {
-		gin.SetMode(gin.ReleaseMode)
+	// 先读配置，再按 GIN_MODE 决定要不要打印路由表。
+	// 必须在创建路由之前设置，否则这张表已经按 debug 打出去了。
+	cfg, err := config.Load()
+	if err != nil {
+		return err
 	}
-
-	// 先读配置（端口、数据库路径），再打开数据库。
-	cfg := config.Load()
+	switch cfg.GinMode {
+	case "release":
+		gin.SetMode(gin.ReleaseMode)
+	case "test":
+		gin.SetMode(gin.TestMode)
+	default:
+		gin.SetMode(gin.DebugMode)
+	}
+	log.Printf("当前环境：%s", config.AppEnvLabel(cfg.AppEnv))
+	for _, hint := range config.ProductionHints(cfg) {
+		log.Printf("注意：%s", hint)
+	}
 	db, err := store.Open(cfg.DBPath)
 	if err != nil {
 		return err
@@ -85,8 +95,8 @@ func run() error {
 	// 不用 gin 自带的 r.Run，是为了能在 Ctrl+C 时先把已经进来的请求处理完。
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(db),
-		ReadHeaderTimeout: 5 * time.Second, // 防止有人连上后一直不发送请求头
+		Handler:           server.New(db, server.Options{AccessLog: cfg.AccessLog, TrustedProxies: cfg.TrustedProxies}),
+		ReadHeaderTimeout: cfg.ReadHeaderTimeout, // 防止有人连上后一直不发送请求头
 	}
 
 	// ListenAndServe 会一直阻塞，所以放进新的 goroutine（可以理解为一条并行的执行线）。
@@ -96,7 +106,8 @@ func run() error {
 		errCh <- srv.ListenAndServe()
 	}()
 
-	log.Printf("打开浏览器访问 http://%s", listenURL(cfg.Addr))
+	log.Printf("监听 %s", cfg.Addr)
+	log.Printf("打开浏览器访问 %s", browseURL(cfg))
 	log.Printf("数据库文件 %s", cfg.DBPath)
 
 	// 机器人和网站同时跑。token 为空就跳过，不影响打开网页。
@@ -111,7 +122,7 @@ func run() error {
 	} else {
 		go func() {
 			defer close(botDone)
-			err := telegram.Run(botCtx, cfg.TelegramToken, cfg.TelegramChatID, db)
+			err := telegram.Run(botCtx, cfg.TelegramToken, cfg.TelegramChatID, cfg.TelegramPollTimeout, db)
 			if err != nil && !errors.Is(err, context.Canceled) {
 				log.Printf("Telegram 机器人退出：%v", err)
 			}
@@ -139,9 +150,9 @@ func run() error {
 		case <-time.After(3 * time.Second):
 			log.Printf("Telegram 机器人未在 3 秒内退出，继续关闭网站")
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
-		// Shutdown 停止接新请求，并等手头的请求结束，最多等 5 秒。
+		// Shutdown 停止接新请求，并等手头的请求结束，最多等 HTTP_SHUTDOWN_TIMEOUT。
 		if err := srv.Shutdown(ctx); err != nil {
 			return err
 		}
@@ -149,11 +160,15 @@ func run() error {
 	}
 }
 
-// listenURL 把 :8080 补成浏览器能打开的 127.0.0.1:8080。
-// 配置里只写端口，打印时补上本机地址。
-func listenURL(addr string) string {
-	if strings.HasPrefix(addr, ":") {
-		return "127.0.0.1" + addr
+// browseURL 决定启动日志里打印哪个地址。
+// PUBLIC_URL 适合前面有域名和 HTTPS 的时候。没写时，只监听端口就补上 127.0.0.1。
+func browseURL(cfg config.Config) string {
+	if cfg.PublicURL != "" {
+		return cfg.PublicURL
 	}
-	return addr
+	addr := cfg.Addr
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	return "http://" + addr
 }

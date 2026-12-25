@@ -20,6 +20,8 @@ go run ./cmd/server
 cp .env.example .env
 ```
 
+`.env` 里的 `APP_ENV` 标明现在是哪套环境：`local` 本地、`test` 测试、`production` 线上，也可以直接写「本地」「测试」「线上」。没写时按本地。启动日志会打出「当前环境：本地」。
+
 改完 `.env` 要重新 `go run`。`.env` 里写了的项会盖过终端里已经 `export` 的同名变量，避免旧的机器人令牌残留。临时改端口直接改 `.env` 里的 `PORT`。
 
 `Ctrl+C` 会等已经进来的请求处理完再退出。
@@ -116,13 +118,17 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o pocket-ledger ./cmd/server
 └── data/ledger.db
 ```
 
-服务器上的 `.env` 用 `.env.example` 复制一份再改。上线建议：
+服务器上的 `.env` 用 `.env.example` 复制一份再改。上线时把 `APP_ENV` 改成 `production`（或 `线上`）。这项没单独写时，程序会只听 `127.0.0.1`、不灌示例账，并把 `GIN_MODE` 当作 `release`。写明了的值仍然以文件为准：
 
 ```bash
+APP_ENV=production
+HTTP_HOST=127.0.0.1
 PORT=8080
+PUBLIC_URL=https://ledger.example.com
 DB_PATH=data/ledger.db
 SEED=0
 GIN_MODE=release
+TRUSTED_PROXIES=127.0.0.1
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 ```
@@ -172,7 +178,7 @@ flowchart TD
 
 `cmd/server/main.go` 按这个顺序把进程拉起来：
 
-1. `config.Load()` 读环境变量。默认端口 `8080`，数据库文件 `data/ledger.db`。
+1. `config.Load()` 读 `.env`。环境、端口、数据库、日志和机器人都在这里，缺了的项用默认值。
 2. `store.Open()` 打开 SQLite，没有表就建表。
 3. 数据库是空的，并且 `SEED` 不是 `0` 时，写入几笔示例账。
 4. `server.New(db)` 把数据库交给路由。
@@ -319,16 +325,24 @@ curl -s http://127.0.0.1:8080/api/transactions \
 
 ## 环境变量
 
-启动时先读根目录的 `.env`，再读 `internal/config/config.go` 里的默认值。`.env` 不提交。`.env.example` 是给仓库用的模板，内容和下面这张表一致。`.env` 没写、文件也不存在时，用表里的默认值。`.env` 里写了的名字会盖过终端里已经导出的同名变量。
+启动时先读根目录的 `.env`，没写的项再用 `internal/config/config.go` 里的默认值。`.env` 不提交，`.env.example` 是模板。`.env` 里写了的名字会盖过终端里已经导出的同名变量。`APP_ENV=production` 时，`HTTP_HOST`、`SEED`、`GIN_MODE` 没写就用「线上没写时」那一列；写了就仍用文件里的值。
 
-| 变量 | `.env` 里的值 | 文件和终端都没写时 | 含义 |
+| 变量 | 本地没写时 | 线上没写时 | 含义 |
 | --- | --- | --- | --- |
-| `PORT` | `8080` | `8080` | 监听端口 |
-| `DB_PATH` | `data/ledger.db` | `data/ledger.db` | SQLite 文件 |
-| `SEED` | `1` | `1` | 设成 `0` 则不写入示例数据 |
-| `GIN_MODE` | `debug` | `debug` | 设成 `release` 关掉启动时的路由表 |
+| `APP_ENV` | `local` | 同左 | `local` 本地、`test` 测试、`production` 线上。也可以写「本地」「测试」「线上」 |
+| `HTTP_HOST` | 所有网卡 | `127.0.0.1` | 监听地址。`0.0.0.0` 表示所有网卡 |
+| `PORT` | `8080` | `8080` | 监听端口，1 到 65535 |
+| `PUBLIC_URL` | 按监听地址拼 | 同左 | 启动日志里给浏览器打开的地址，例如 `https://ledger.example.com` |
+| `DB_PATH` | `data/ledger.db` | 同左 | SQLite 文件 |
+| `SEED` | `1` | `0` | `0` 不写入示例数据 |
+| `GIN_MODE` | `debug` | `release` | `release` 关掉启动时的路由表 |
+| `ACCESS_LOG` | `1` | `1` | `0` 不记录每一条访问 |
+| `HTTP_READ_HEADER_TIMEOUT` | `5` | `5` | 请求头超时，秒，1 到 120 |
+| `HTTP_SHUTDOWN_TIMEOUT` | `5` | `5` | Ctrl+C 后再等多久，秒，1 到 120 |
+| `TRUSTED_PROXIES` | 空 | 空 | 可信反向代理的 IP 或网段，逗号分隔。空表示不信任 `X-Forwarded-For` |
 | `TELEGRAM_BOT_TOKEN` | 空 | 空 | BotFather 给的令牌。空则不启动机器人 |
 | `TELEGRAM_CHAT_ID` | 空 | 空 | 只允许这个聊天记账。空则不限制 |
+| `TELEGRAM_POLL_TIMEOUT` | `30` | `30` | 长轮询一次最多等多少秒，1 到 50 |
 
 ## 可以自己改的练习
 

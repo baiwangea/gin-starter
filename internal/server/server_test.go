@@ -29,7 +29,7 @@ func newEngine(t *testing.T) http.Handler {
 		t.Fatalf("打开数据库：%v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return server.New(db)
+	return server.New(db, server.Options{AccessLog: true})
 }
 
 func do(t *testing.T, h http.Handler, method, path string, payload any) (int, map[string]any) {

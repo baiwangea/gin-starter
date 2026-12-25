@@ -19,7 +19,7 @@ import (
 
 // Run 连上 Telegram 并一直处理消息，直到 ctx 被取消。
 // token 是 @BotFather 发的那串密钥，不要写进代码，放在 .env 里。
-func Run(ctx context.Context, token, chatIDRaw string, db *store.SQLite) error {
+func Run(ctx context.Context, token, chatIDRaw string, pollTimeout int, db *store.SQLite) error {
 	allowedChatID, err := ParseChatID(chatIDRaw)
 	if err != nil {
 		return err
@@ -42,9 +42,13 @@ func Run(ctx context.Context, token, chatIDRaw string, db *store.SQLite) error {
 		log.Printf("TELEGRAM_CHAT_ID 为空，任何聊天都能记账。建议在机器人里发送 /whoami 后填上")
 	}
 
-	// Offset 0 表示从还没确认过的更新开始。Timeout 30 表示没有新消息时，这次请求最多等 30 秒。
+	// Offset 0 表示从还没确认过的更新开始。
+	// Timeout 是这次请求最多等多少秒，对应 .env 的 TELEGRAM_POLL_TIMEOUT。
+	if pollTimeout <= 0 {
+		pollTimeout = 30
+	}
 	updatesConfig := tgbotapi.NewUpdate(0)
-	updatesConfig.Timeout = 30
+	updatesConfig.Timeout = pollTimeout
 	updates := bot.GetUpdatesChan(updatesConfig)
 
 	// ctx 结束时关掉接收。GetUpdatesChan 会跟着结束，下面的 for 才会退出。
