@@ -89,6 +89,57 @@ npm run build
 
 开发时用的是长轮询：程序自己去问 Telegram 有没有新消息，不需要公网地址。
 
+## 部署
+
+上线只需要一个二进制和一本 SQLite 账本。页面已经用 `go:embed` 打进程序，服务器上不用装 Node，也不用再跑前端。
+
+打包必须先构建页面，再编译 Go。顺序反了，二进制里仍是旧页面。
+
+```bash
+cd web
+npm install
+npm run build
+cd ..
+
+# 在 Mac 上打 Linux 包。服务器本身是 Linux 时，去掉 GOOS 和 GOARCH。
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o pocket-ledger ./cmd/server
+```
+
+`npm run build` 把页面写进 `internal/web/app/`，`go build` 再编进 `pocket-ledger`。数据库驱动是纯 Go 的 `modernc.org/sqlite`，所以 `CGO_ENABLED=0` 可以交叉编译，服务器上也不用装 C 编译器。
+
+把可执行文件放到它自己的目录。程序只在**当前工作目录**找 `.env`，`DB_PATH` 也是相对这个目录。
+
+```text
+/opt/pocket-ledger/
+├── pocket-ledger
+├── .env
+└── data/ledger.db
+```
+
+服务器上的 `.env` 用 `.env.example` 复制一份再改。上线建议：
+
+```bash
+PORT=8080
+DB_PATH=data/ledger.db
+SEED=0
+GIN_MODE=release
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+```
+
+`SEED=0` 避免空库被写入示例账。`GIN_MODE=release` 关掉启动时的路由表。机器人令牌留空就不启机器人。要启的话，同一个 token 只能跑一个进程，因为用的是长轮询；服务器需要能主动访问 Telegram，不需要公网回调地址。
+
+用 systemd 拉起来时，`WorkingDirectory` 必须是上面这个目录，否则读不到 `.env`，账本也会写到别的地方：
+
+```ini
+[Service]
+WorkingDirectory=/opt/pocket-ledger
+ExecStart=/opt/pocket-ledger/pocket-ledger
+Restart=on-failure
+```
+
+启动后访问 `http://服务器:8080`。网页和 `/api` 没有登录，任何人能打开这个端口就能看账、改账。自己用时不要把 8080 直接暴露到公网，放到本机或内网，再用 Caddy、Nginx 做 HTTPS 反代。账本就是 `data/ledger.db` 这一个文件，停掉进程后拷走即可备份。
+
 ## 架构与流程
 
 这个项目是一个 Gin 进程。浏览器先拿到 Vue 单页应用，页面再请求 `/api`，接口校验后读写本机的 SQLite 文件。
