@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import NumberFlow from '@number-flow/vue'
 import type { DashboardKpi } from '../types'
 
-const props = defineProps<{ kpi: DashboardKpi; hero?: boolean }>()
+const props = withDefaults(defineProps<{ kpi: DashboardKpi; hero?: boolean; index?: number }>(), { hero: false, index: 0 })
 
 // 迷你趋势线：把 sparkline 的数字换算成 SVG 折线坐标。
 const points = computed(() => {
@@ -20,6 +20,8 @@ const points = computed(() => {
     })
     .join(' ')
 })
+
+const areaPoints = computed(() => (points.value ? `0,30 ${points.value} 100,30` : ''))
 
 const deltaText = computed(() => {
   if (!props.kpi.has_delta) return '暂无上期对比'
@@ -41,9 +43,9 @@ const numberFormat = computed(() => {
 </script>
 
 <template>
-  <article class="kpi-card" :class="{ 'kpi-hero': hero }">
+  <article class="kpi-card" :class="[`kpi-tone-${index % 4}`, { 'kpi-hero': hero }]">
     <div class="kpi-top">
-      <span class="kpi-label">{{ kpi.label }}</span>
+      <span class="kpi-label"><i class="kpi-dot" aria-hidden="true"></i>{{ kpi.label }}</span>
       <span
         class="delta"
         :class="{ up: kpi.has_delta && kpi.delta_percent > 0, down: kpi.has_delta && kpi.delta_percent < 0 }"
@@ -57,6 +59,7 @@ const numberFormat = computed(() => {
       <span class="kpi-unit">{{ kpi.unit }}</span>
     </div>
     <svg class="sparkline" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+      <polygon :points="areaPoints" class="spark-area" />
       <polyline :points="points" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
     </svg>
   </article>

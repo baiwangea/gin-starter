@@ -88,8 +88,8 @@ async function copyApiConfig() {
 </script>
 
 <template>
-  <main class="page">
-    <section class="hero rise">
+  <main class="page dashboard-page">
+    <section class="hero dashboard-hero rise">
       <div>
         <p class="eyebrow">Vue 前端 · Go + Gin 后端</p>
         <h1>数据汇总</h1>
@@ -141,7 +141,7 @@ async function copyApiConfig() {
       </p>
 
       <section class="kpi-grid rise" aria-label="关键指标">
-        <KpiCard v-for="(kpi, index) in dashboard.kpis" :key="kpi.key" :kpi="kpi" :hero="index === 0" />
+        <KpiCard v-for="(kpi, index) in dashboard.kpis" :key="kpi.key" :kpi="kpi" :hero="index === 0" :index="index" :style="{ animationDelay: `${index * 70}ms` }" />
       </section>
 
       <div class="middle-grid rise">
@@ -156,6 +156,13 @@ async function copyApiConfig() {
           </div>
           <div class="goal-ring-wrap">
             <svg class="goal-ring" viewBox="0 0 100 100" role="img" :aria-label="`${dashboard.goal.label} ${dashboard.goal.percent.toFixed(1)}%`">
+              <defs>
+                <linearGradient id="goal-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#5b5bd6" />
+                  <stop offset="55%" stop-color="#00a6a6" />
+                  <stop offset="100%" stop-color="#34d399" />
+                </linearGradient>
+              </defs>
               <circle cx="50" cy="50" r="42" class="ring-track" />
               <circle cx="50" cy="50" r="42" class="ring-value" :stroke-dasharray="goalDash" />
             </svg>

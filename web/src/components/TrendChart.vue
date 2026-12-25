@@ -52,9 +52,25 @@ function format(value: number): string {
 
     <div class="chart-wrap">
       <svg class="trend-chart" :viewBox="`0 0 ${width} ${height}`" role="img" :aria-label="label" @mouseleave="hover = null">
-        <polygon :points="area" class="chart-area" />
+        <defs>
+          <linearGradient id="trend-area-gradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#5b5bd6" stop-opacity="0.34" />
+            <stop offset="60%" stop-color="#00a6a6" stop-opacity="0.13" />
+            <stop offset="100%" stop-color="#00a6a6" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="trend-line-gradient" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#5b5bd6" />
+            <stop offset="55%" stop-color="#7c6cf0" />
+            <stop offset="100%" stop-color="#00b8a9" />
+          </linearGradient>
+        </defs>
+        <g class="chart-grid">
+          <line v-for="ratio in [0, 0.25, 0.5, 0.75, 1]" :key="ratio" :x1="padding" :x2="width - padding" :y1="padding + ratio * (height - padding * 2)" :y2="padding + ratio * (height - padding * 2)" />
+        </g>
+        <polygon :points="area" class="chart-area" fill="url(#trend-area-gradient)" />
         <polyline :points="line('previous')" class="chart-line previous" fill="none" />
-        <polyline :points="line('current')" class="chart-line current" fill="none" />
+        <polyline :points="line('current')" class="chart-line current" fill="none" stroke="url(#trend-line-gradient)" pathLength="100" />
+        <line v-if="hover !== null" :x1="x(hover)" :x2="x(hover)" :y1="padding" :y2="height - padding" class="chart-guide" />
         <g v-for="(point, index) in trend" :key="point.date">
           <circle
             :cx="x(index)"
@@ -69,7 +85,7 @@ function format(value: number): string {
           </text>
         </g>
       </svg>
-      <div v-if="hoverPoint" class="chart-tooltip">
+      <div v-if="hoverPoint && hover !== null" class="chart-tooltip" :style="{ left: `${(x(hover) / width) * 100}%` }">
         <strong>{{ hoverPoint.date }}</strong>
         <span>本月 {{ format(hoverPoint.current) }}</span>
         <span>上月 {{ format(hoverPoint.previous) }}</span>
