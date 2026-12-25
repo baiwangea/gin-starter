@@ -132,7 +132,7 @@ async function init() {
   } finally {
     loading.value = false
     await nextTick()
-    amountInput.value?.focus()
+    amountInput.value?.focus({ preventScroll: true })
     amountInput.value?.select()
   }
 }
@@ -141,7 +141,7 @@ async function save(continueAdding = false) {
   error.value = ''
   if (!amount.value.trim()) {
     error.value = '请填写金额'
-    amountInput.value?.focus()
+    amountInput.value?.focus({ preventScroll: true })
     return
   }
   saving.value = true
@@ -164,7 +164,7 @@ async function save(continueAdding = false) {
       note.value = ''
       saved.value = false
       saving.value = false
-      amountInput.value?.focus()
+      amountInput.value?.focus({ preventScroll: true })
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '保存失败'

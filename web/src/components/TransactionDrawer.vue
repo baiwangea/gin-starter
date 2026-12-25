@@ -2,7 +2,7 @@
 import { onBeforeUnmount, watch } from 'vue'
 import { createTransaction, deleteTransaction } from '../api'
 import type { Transaction } from '../types'
-import { bumpData, confirmDialog, openQuickAdd, toast } from '../ui'
+import { bumpData, confirmDialog, lockScroll, openQuickAdd, toast, unlockScroll } from '../ui'
 import { formatCents, today } from '../utils'
 
 const props = defineProps<{ item: Transaction | null }>()
@@ -14,15 +14,17 @@ function onKey(event: KeyboardEvent) {
 
 watch(
   () => props.item,
-  (item) => {
-    document.body.style.overflow = item ? 'hidden' : ''
+  (item, previous) => {
+    // 抽屉里换一笔账时不重复锁定，只在打开和关闭时增减计数。
+    if (item && !previous) lockScroll()
+    else if (!item && previous) unlockScroll()
     if (item) window.addEventListener('keydown', onKey)
     else window.removeEventListener('keydown', onKey)
   },
 )
 
 onBeforeUnmount(() => {
-  document.body.style.overflow = ''
+  if (props.item) unlockScroll()
   window.removeEventListener('keydown', onKey)
 })
 

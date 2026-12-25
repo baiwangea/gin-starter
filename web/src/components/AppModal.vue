@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch } from 'vue'
+import { lockScroll, unlockScroll } from '../ui'
 
 const props = withDefaults(
   defineProps<{ open: boolean; title: string; wide?: boolean; subtitle?: string }>(),
@@ -14,7 +15,8 @@ function onKey(event: KeyboardEvent) {
 watch(
   () => props.open,
   (open) => {
-    document.body.style.overflow = open ? 'hidden' : ''
+    if (open) lockScroll()
+    else unlockScroll()
     if (open) window.addEventListener('keydown', onKey)
     else window.removeEventListener('keydown', onKey)
   },
@@ -22,7 +24,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  document.body.style.overflow = ''
+  if (props.open) unlockScroll()
   window.removeEventListener('keydown', onKey)
 })
 </script>

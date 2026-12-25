@@ -52,7 +52,7 @@ watch(
       commandQuery.value = ''
       commandIndex.value = 0
       await nextTick()
-      commandInput.value?.focus()
+      commandInput.value?.focus({ preventScroll: true })
     }
   },
 )

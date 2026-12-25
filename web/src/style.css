@@ -1160,3 +1160,29 @@ h1 { font-size: clamp(30px, 4vw, 40px); }
   .date-range { grid-template-columns: 1fr; }
   .date-range > span { display: none; }
 }
+
+/* 防抖：弹窗/抽屉打开时背景纹丝不动。
+   1. scrollbar-gutter 预留滚动条位置，锁定滚动时页面宽度不变；
+   2. JS 锁定时再用等宽 padding 精确补偿（见 ui.ts lockScroll）；
+   3. fixed 元素按滚动条宽度偏移，保持原位；
+   4. 弹窗内部滚动条位置预留，内容长短变化不横跳；
+   5. 背景模糊只做透明度过渡并开启合成层，避免重绘闪烁。 */
+html { scrollbar-gutter: stable; }
+body.scroll-locked .fab { right: calc(26px + var(--scrollbar-width, 0px)); }
+body.scroll-locked .toast-host { right: calc(20px + var(--scrollbar-width, 0px)); }
+.modal-backdrop, .drawer-backdrop {
+  will-change: opacity;
+  transform: translateZ(0);
+}
+.modal-card, .drawer {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+.modal-card { max-height: calc(100dvh - 36px); }
+.drawer { height: 100dvh; }
+@media (max-width: 720px) {
+  body.scroll-locked .bottom-nav { right: calc(12px + var(--scrollbar-width, 0px)); }
+  body.scroll-locked .toast-host { right: calc(14px + var(--scrollbar-width, 0px)); }
+}
