@@ -2,11 +2,34 @@
 import type { Transaction } from '../types'
 import { formatCents } from '../utils'
 
-defineProps<{ item: Transaction; month: string }>()
+withDefaults(
+  defineProps<{ item: Transaction; month: string; selectable?: boolean; selected?: boolean }>(),
+  { selectable: false, selected: false },
+)
+const emit = defineEmits<{
+  select: [item: Transaction]
+  toggle: [item: Transaction, checked: boolean]
+}>()
 </script>
 
 <template>
-  <div class="tx-row">
+  <div
+    class="tx-row clickable"
+    :class="{ 'has-check': selectable, selected }"
+    role="button"
+    tabindex="0"
+    :aria-label="`查看 ${item.category} ${formatCents(item.amount_cents)} 元详情`"
+    @click="emit('select', item)"
+    @keydown.enter="emit('select', item)"
+  >
+    <label v-if="selectable" class="tx-check" @click.stop>
+      <input
+        type="checkbox"
+        :checked="selected"
+        :aria-label="`选择 ${item.category}`"
+        @change="emit('toggle', item, ($event.target as HTMLInputElement).checked)"
+      />
+    </label>
     <div class="tx-date">
       <strong>{{ item.occurred_on.slice(8) }}日</strong>
       <span>{{ item.occurred_on.slice(0, 7) }}</span>
@@ -21,9 +44,10 @@ defineProps<{ item: Transaction; month: string }>()
     <div class="tx-amount" :class="item.type === 'income' ? 'pos' : 'neg'">
       {{ item.type === 'income' ? '+' : '−' }}{{ formatCents(item.amount_cents) }}
     </div>
-    <div class="tx-ops">
-      <RouterLink class="text-link" :to="{ path: `/transactions/${item.id}/edit`, query: { month } }">修改</RouterLink>
-      <slot name="actions" :item="item" />
+    <div class="tx-ops" @click.stop>
+      <slot name="actions" :item="item">
+        <span class="tx-chevron" aria-hidden="true">›</span>
+      </slot>
     </div>
   </div>
 </template>

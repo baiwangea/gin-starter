@@ -2,11 +2,13 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import NumberFlow from '@number-flow/vue'
 import CategoryBars from '../components/CategoryBars.vue'
-import LoadingState from '../components/LoadingState.vue'
 import MonthPicker from '../components/MonthPicker.vue'
 import TransactionRow from '../components/TransactionRow.vue'
+import CategoryDrilldown from '../components/CategoryDrilldown.vue'
+import TransactionDrawer from '../components/TransactionDrawer.vue'
 import { fetchSummary, fetchTransactions } from '../api'
-import type { MonthSummary, Transaction } from '../types'
+import type { CategorySum, MonthSummary, Transaction } from '../types'
+import { openQuickAdd, ui } from '../ui'
 import { useMonth } from '../useMonth'
 import { monthLabel, monthRange } from '../utils'
 
@@ -15,6 +17,8 @@ const summary = ref<MonthSummary | null>(null)
 const recent = ref<Transaction[]>([])
 const loading = ref(true)
 const error = ref('')
+const drillRow = ref<CategorySum | null>(null)
+const drawerItem = ref<Transaction | null>(null)
 
 const figures = computed(() => {
   if (!summary.value) return []
@@ -44,6 +48,7 @@ async function load() {
 }
 
 watch(month, load)
+watch(() => ui.dataVersion, load)
 onMounted(load)
 </script>
 
@@ -57,11 +62,13 @@ onMounted(load)
       </div>
       <div class="controls">
         <MonthPicker v-model="month" />
-        <RouterLink class="btn" :to="{ path: '/transactions/new', query: { month } }">＋ 记一笔</RouterLink>
+        <button class="btn" type="button" @click="openQuickAdd()">＋ 记一笔</button>
       </div>
     </section>
 
-    <LoadingState v-if="loading && !summary" text="正在整理这个月的账…" />
+    <div v-if="loading && !summary" class="figure-grid" aria-label="加载中">
+      <span v-for="i in 3" :key="i" class="skeleton-card"></span>
+    </div>
     <div v-else-if="error" class="panel error-panel" role="alert">
       <h2>数据没加载出来</h2>
       <p>{{ error }}</p>
@@ -80,19 +87,27 @@ onMounted(load)
         </article>
       </section>
 
+      <section class="quick-actions rise" aria-label="快捷操作">
+        <button type="button" @click="openQuickAdd(null, 'expense')"><span>−</span>记支出</button>
+        <button type="button" @click="openQuickAdd(null, 'income')"><span>＋</span>记收入</button>
+        <RouterLink :to="{ path: '/transactions', query: { month } }"><span>☰</span>查明细</RouterLink>
+        <RouterLink :to="{ path: '/dashboard', query: { month } }"><span>▦</span>看汇总图</RouterLink>
+        <a :href="`/api/dashboard/export.csv?scene=ledger&month=${month}`"><span>⇩</span>导出 CSV</a>
+      </section>
+
       <div class="middle-grid rise">
         <section class="panel">
           <div class="panel-head">
             <div>
               <h2>钱花在哪</h2>
-              <p>按分类看本月收支，条越长金额越大。</p>
+              <p>按分类看本月收支，点任意分类看明细。</p>
             </div>
             <RouterLink class="text-link" :to="{ path: '/summary', query: { month } }">看月报 →</RouterLink>
           </div>
-          <CategoryBars v-if="summary.by_category.length" :rows="summary.by_category" show-count />
+          <CategoryBars v-if="summary.by_category.length" :rows="summary.by_category" show-count @select="drillRow = $event" />
           <div v-else class="empty-state">
             <p>这个月还没有账。</p>
-            <RouterLink class="btn" :to="{ path: '/transactions/new', query: { month } }">记下第一笔</RouterLink>
+            <button class="btn" type="button" @click="openQuickAdd()">记下第一笔</button>
           </div>
         </section>
 
@@ -100,16 +115,19 @@ onMounted(load)
           <div class="panel-head">
             <div>
               <h2>最近记的</h2>
-              <p>最新 5 笔，点修改可以直接改。</p>
+              <p>最新 5 笔，点任意一笔看详情、修改或复制。</p>
             </div>
             <RouterLink class="text-link" :to="{ path: '/transactions', query: { month } }">全部明细 →</RouterLink>
           </div>
           <div v-if="recent.length" class="tx-list">
-            <TransactionRow v-for="item in recent" :key="item.id" :item="item" :month="month" />
+            <TransactionRow v-for="item in recent" :key="item.id" :item="item" :month="month" @select="drawerItem = $event" />
           </div>
           <p v-else class="empty">记下一笔之后，会出现在这里。</p>
         </section>
       </div>
     </template>
+
+    <CategoryDrilldown :row="drillRow" :month="month" @close="drillRow = null" @select="drawerItem = $event" />
+    <TransactionDrawer :item="drawerItem" @close="drawerItem = null" />
   </main>
 </template>

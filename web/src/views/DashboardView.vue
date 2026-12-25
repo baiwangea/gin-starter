@@ -3,8 +3,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import KpiCard from '../components/KpiCard.vue'
 import TrendChart from '../components/TrendChart.vue'
+import AppModal from '../components/AppModal.vue'
+import MonthPicker from '../components/MonthPicker.vue'
 import { dashboardCsvUrl, fetchDashboard } from '../api'
-import type { Dashboard, Scene } from '../types'
+import type { Dashboard, DashboardDetail, Scene } from '../types'
+import { toast, ui } from '../ui'
 
 const scenes: { value: Scene; label: string }[] = [
   { value: 'ledger', label: '真实账本' },
@@ -28,6 +31,7 @@ const error = ref('')
 const keyword = ref('')
 const sortBy = ref<'value' | 'delta'>('value')
 const copied = ref(false)
+const selectedDetail = ref<DashboardDetail | null>(null)
 
 async function load() {
   loading.value = true
@@ -48,6 +52,7 @@ async function load() {
 
 watch(month, (value) => router.replace({ query: { ...route.query, month: value } }))
 watch([scene, month], load)
+watch(() => ui.dataVersion, load)
 onMounted(load)
 
 const details = computed(() => {
@@ -77,6 +82,7 @@ async function copyApiConfig() {
   ].join('\n')
   await navigator.clipboard.writeText(text)
   copied.value = true
+    toast('接口说明已复制')
   setTimeout(() => (copied.value = false), 1800)
 }
 </script>
@@ -104,10 +110,7 @@ async function copyApiConfig() {
             {{ item.label }}
           </button>
         </div>
-        <label class="month-picker">
-          <span>月份</span>
-          <input v-model="month" type="month" />
-        </label>
+        <MonthPicker v-model="month" />
         <button class="btn ghost refresh" type="button" :disabled="loading" @click="load">
           <span class="refresh-icon" aria-hidden="true">↻</span>
           {{ loading ? '刷新中' : '刷新' }}
@@ -177,7 +180,7 @@ async function copyApiConfig() {
         <div class="panel-head detail-head">
           <div>
             <h2>明细</h2>
-            <p>可以搜索、排序，也可以把当前场景导出成 CSV。</p>
+            <p>可以搜索、排序，点任意一行看详情弹窗，也可以导出 CSV。</p>
           </div>
           <div class="detail-tools">
             <input v-model="keyword" type="search" placeholder="搜索名称" aria-label="搜索明细" />
@@ -195,7 +198,7 @@ async function copyApiConfig() {
               <tr><th>名称</th><th>数值</th><th>较上期</th><th>占比</th><th>状态</th><th>备注</th></tr>
             </thead>
             <tbody>
-              <tr v-for="row in details" :key="row.name">
+              <tr v-for="row in details" :key="row.name" class="clickable-row" tabindex="0" @click="selectedDetail = row" @keydown.enter="selectedDetail = row">
                 <td>{{ row.name }}</td>
                 <td>{{ format(row.value) }} {{ row.unit }}</td>
                 <td :class="{ up: row.has_delta && row.delta_percent > 0, down: row.has_delta && row.delta_percent < 0 }">
@@ -224,5 +227,31 @@ async function copyApiConfig() {
         </button>
       </section>
     </template>
+
+    <AppModal
+      :open="Boolean(selectedDetail)"
+      :title="selectedDetail?.name ?? ''"
+      :subtitle="dashboard ? `${dashboard.scene_label} · ${dashboard.month}` : ''"
+      @close="selectedDetail = null"
+    >
+      <div v-if="selectedDetail" class="detail-modal">
+        <div class="drawer-amount">
+          {{ format(selectedDetail.value) }} <span class="kpi-unit">{{ selectedDetail.unit }}</span>
+        </div>
+        <dl class="detail-list">
+          <div><dt>较上期</dt><dd>{{ selectedDetail.has_delta ? `${selectedDetail.delta_percent > 0 ? '+' : ''}${selectedDetail.delta_percent.toFixed(1)}%` : '暂无对比' }}</dd></div>
+          <div><dt>占比</dt><dd>{{ selectedDetail.share_percent.toFixed(1) }}%</dd></div>
+          <div><dt>状态</dt><dd>{{ selectedDetail.status }}</dd></div>
+          <div><dt>备注</dt><dd>{{ selectedDetail.note || '（无）' }}</dd></div>
+        </dl>
+        <div class="share-bar big">
+          <span :style="{ width: `${Math.min(100, selectedDetail.share_percent)}%` }"></span>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn ghost" type="button" @click="selectedDetail = null">关闭</button>
+        <a class="btn" :href="dashboardCsvUrl(scene, month)">导出当前场景 CSV</a>
+      </template>
+    </AppModal>
   </main>
 </template>

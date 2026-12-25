@@ -2,10 +2,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import NumberFlow from '@number-flow/vue'
 import CategoryBars from '../components/CategoryBars.vue'
-import LoadingState from '../components/LoadingState.vue'
+import CategoryDrilldown from '../components/CategoryDrilldown.vue'
+import TransactionDrawer from '../components/TransactionDrawer.vue'
 import MonthPicker from '../components/MonthPicker.vue'
 import { fetchSummary } from '../api'
-import type { MonthSummary } from '../types'
+import type { CategorySum, MonthSummary, Transaction } from '../types'
+import { ui } from '../ui'
 import { useMonth } from '../useMonth'
 import { formatCents, monthLabel } from '../utils'
 
@@ -13,6 +15,8 @@ const month = useMonth()
 const summary = ref<MonthSummary | null>(null)
 const loading = ref(true)
 const error = ref('')
+const drillRow = ref<CategorySum | null>(null)
+const drawerItem = ref<Transaction | null>(null)
 
 const expenseRows = computed(() => summary.value?.by_category.filter((row) => row.type === 'expense') ?? [])
 const incomeRows = computed(() => summary.value?.by_category.filter((row) => row.type === 'income') ?? [])
@@ -40,6 +44,7 @@ async function load() {
 }
 
 watch(month, load)
+watch(() => ui.dataVersion, load)
 onMounted(load)
 </script>
 
@@ -57,7 +62,10 @@ onMounted(load)
       </div>
     </section>
 
-    <LoadingState v-if="loading && !summary" text="正在算这个月的账…" />
+    <div v-if="loading && !summary" class="split-grid" aria-label="加载中">
+      <span class="skeleton-card tall"></span>
+      <span class="skeleton-card tall"></span>
+    </div>
     <div v-else-if="error" class="panel error-panel" role="alert">
       <h2>数据没加载出来</h2>
       <p>{{ error }}</p>
@@ -91,7 +99,7 @@ onMounted(load)
             </div>
             <span class="total-badge neg">{{ formatCents(summary.expense_cents) }}</span>
           </div>
-          <CategoryBars v-if="expenseRows.length" :rows="expenseRows" show-count />
+          <CategoryBars v-if="expenseRows.length" :rows="expenseRows" show-count @select="drillRow = $event" />
           <p v-else class="empty">这个月没有支出。</p>
         </section>
 
@@ -103,10 +111,13 @@ onMounted(load)
             </div>
             <span class="total-badge pos">{{ formatCents(summary.income_cents) }}</span>
           </div>
-          <CategoryBars v-if="incomeRows.length" :rows="incomeRows" show-count />
+          <CategoryBars v-if="incomeRows.length" :rows="incomeRows" show-count @select="drillRow = $event" />
           <p v-else class="empty">这个月没有收入。</p>
         </section>
       </div>
     </template>
+
+    <CategoryDrilldown :row="drillRow" :month="month" @close="drillRow = null" @select="drawerItem = $event" />
+    <TransactionDrawer :item="drawerItem" @close="drawerItem = null" />
   </main>
 </template>

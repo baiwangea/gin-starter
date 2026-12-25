@@ -4,6 +4,7 @@ import type { CategorySum } from '../types'
 import { formatCents } from '../utils'
 
 const props = defineProps<{ rows: CategorySum[]; showCount?: boolean }>()
+const emit = defineEmits<{ select: [row: CategorySum] }>()
 
 const max = computed(() => Math.max(0, ...props.rows.map((row) => row.total_cents)))
 const total = computed(() => props.rows.reduce((sum, row) => sum + row.total_cents, 0))
@@ -19,7 +20,7 @@ function share(row: CategorySum): string {
 
 <template>
   <div class="category-bars">
-    <div v-for="row in rows" :key="`${row.type}-${row.category}`" class="category-row">
+    <button v-for="row in rows" :key="`${row.type}-${row.category}`" type="button" class="category-row clickable" :aria-label="`查看${row.category}明细`" @click="emit('select', row)">
       <div class="category-meta">
         <span><i class="dot" :class="row.type"></i>{{ row.category }}</span>
         <span>
@@ -30,6 +31,6 @@ function share(row: CategorySum): string {
       <div class="share-bar">
         <span :class="{ income: row.type === 'income' }" :style="{ width: width(row) }"></span>
       </div>
-    </div>
+    </button>
   </div>
 </template>
